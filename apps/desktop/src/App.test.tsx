@@ -8,6 +8,6 @@ describe("App", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Handwriting that lands in your vault.",
     );
-    expect(screen.getByText("Rust, ink-core")).toBeInTheDocument();
+    expect(screen.getByText("Rust, folio-core")).toBeInTheDocument();
   });
 });

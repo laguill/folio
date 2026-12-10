@@ -11,7 +11,7 @@ Read `docs/constitution.md` first. It wins over convenience.
 
 ## Architecture
 
-- `crates/ink-core` is UI-agnostic: no Tauri, no Electron, no React, no filesystem assumptions.
+- `crates/folio-core` is UI-agnostic: no Tauri, no Electron, no React, no filesystem assumptions.
 - The canvas owns rendering and input. Keep the live stroke outside React state.
 - Files are the source of truth. SQLite is an index and must be rebuildable.
 - No Convex, no hosted DB, no auth in v1.

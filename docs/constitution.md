@@ -1,10 +1,10 @@
-# Inkstone constitution
+# Folio constitution
 
 These rules are non-negotiable unless an ADR records the exception and the user approves it.
 
 ## Product
 
-Inkstone is a handwriting notebook for Linux and Windows that turns pages into searchable Markdown
+Folio is a handwriting notebook for Linux and Windows that turns pages into searchable Markdown
 in the user's vault. The writing experience is the product; integrations are secondary.
 
 ## Local-first
@@ -25,7 +25,7 @@ in the user's vault. The writing experience is the product; integrations are sec
 
 - Core logic lives in Rust and stays independent of the desktop shell.
 - Every feature is verified on Linux and Windows before merge.
-- Export must work without Inkstone: PDF, PNG, SVG and Markdown with page images.
+- Export must work without Folio: PDF, PNG, SVG and Markdown with page images.
 
 ## Data and formats
 

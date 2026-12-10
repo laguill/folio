@@ -10,7 +10,7 @@ Linux-native tools), or lock the note model into a proprietary canvas.
 
 ## Decision
 
-- **Core:** Rust crate `ink-core`, UI-agnostic. Owns points, strokes, bounds, document format,
+- **Core:** Rust crate `folio-core`, UI-agnostic. Owns points, strokes, bounds, document format,
   exports, hit-testing and later the OCR/sync traits.
 - **Frontend:** Vite + React + TypeScript. The canvas is imperative; React owns chrome and panels,
   not the live stroke.

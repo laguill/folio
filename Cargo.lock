@@ -3,14 +3,14 @@
 version = 4
 
 [[package]]
-name = "ink-cli"
+name = "folio-cli"
 version = "0.1.0"
 dependencies = [
- "ink-core",
+ "folio-core",
 ]
 
 [[package]]
-name = "ink-core"
+name = "folio-core"
 version = "0.1.0"
 dependencies = [
  "serde",

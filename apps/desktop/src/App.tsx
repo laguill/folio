@@ -1,7 +1,7 @@
 export function App() {
   return (
     <main className="app">
-      <p className="eyebrow">Inkstone</p>
+      <p className="eyebrow">Folio</p>
       <h1>Handwriting that lands in your vault.</h1>
       <p className="lede">
         Walking skeleton. The canvas, pressure pipeline and OCR arrive through OpenSpec changes.
@@ -13,7 +13,7 @@ export function App() {
         </div>
         <div>
           <dt>Core</dt>
-          <dd>Rust, ink-core</dd>
+          <dd>Rust, folio-core</dd>
         </div>
         <div>
           <dt>Storage</dt>

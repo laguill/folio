@@ -1,13 +1,13 @@
 {
-  "name": "inkstone",
+  "name": "folio",
   "private": true,
   "packageManager": "pnpm@12.11.2",
   "scripts": {
-    "dev": "pnpm --filter @inkstone/desktop dev",
-    "build": "pnpm --filter @inkstone/desktop build",
+    "dev": "pnpm --filter @folio/desktop dev",
+    "build": "pnpm --filter @folio/desktop build",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "test": "pnpm --filter @inkstone/desktop test",
+    "test": "pnpm --filter @folio/desktop test",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

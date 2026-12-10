@@ -1,4 +1,12 @@
 :root {
+  --folio-violet-500: #8b5cf6;
+  --folio-violet-400: #c084fc;
+  --folio-paper: #faf8f4;
+  --folio-ink: #1b1725;
+  --folio-muted: #6f6579;
+  --folio-line: #e4ddeb;
+  --folio-surface: #ffffff;
+
   color-scheme: light dark;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   line-height: 1.5;
@@ -7,8 +15,16 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: #f6f3ec;
-  color: #1d1b18;
+  background: var(--folio-paper);
+  color: var(--folio-ink);
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--folio-violet-500), var(--folio-violet-400));
 }
 
 .app {
@@ -22,7 +38,7 @@ body {
   font-size: 0.75rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #7a6f5d;
+  color: var(--folio-violet-500);
 }
 
 h1 {
@@ -36,15 +52,16 @@ h1 {
   max-width: 34rem;
   margin: 0 0 3rem;
   font-size: 1.1rem;
-  color: #4a443a;
+  color: var(--folio-muted);
 }
 
 .status {
   display: grid;
   gap: 1px;
   margin: 0;
-  background: #d9d2c4;
-  border: 1px solid #d9d2c4;
+  background: var(--folio-line);
+  border: 1px solid var(--folio-line);
+  border-left: 3px solid var(--folio-violet-500);
 }
 
 .status div {
@@ -52,11 +69,11 @@ h1 {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.9rem 1rem;
-  background: #fffdf8;
+  background: var(--folio-surface);
 }
 
 .status dt {
-  color: #7a6f5d;
+  color: var(--folio-muted);
 }
 
 .status dd {
@@ -65,21 +82,15 @@ h1 {
 }
 
 @media (prefers-color-scheme: dark) {
-  body {
-    background: #171512;
-    color: #f2ede2;
+  :root {
+    --folio-paper: #121016;
+    --folio-ink: #f5f1fa;
+    --folio-muted: #b7aec5;
+    --folio-line: #2a2433;
+    --folio-surface: #1a1620;
   }
 
-  .lede {
-    color: #c4bbab;
-  }
-
-  .status {
-    background: #3a352c;
-    border-color: #3a352c;
-  }
-
-  .status div {
-    background: #211e19;
+  .eyebrow {
+    color: var(--folio-violet-400);
   }
 }

@@ -1,4 +1,4 @@
-//! UI-agnostic core for Inkstone: points, strokes, bounds and serialization.
+//! UI-agnostic core for Folio: points, strokes, bounds and serialization.
 //!
 //! The canvas frontend owns rendering and input. This crate owns the document
 //! model so that the format, hit-testing and exports stay stable across shells.

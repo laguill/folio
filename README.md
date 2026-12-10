@@ -1,4 +1,4 @@
-# Inkstone
+# Folio
 
 Handwriting notebook for Linux and Windows, local-first, with OCR into plain Markdown.
 
