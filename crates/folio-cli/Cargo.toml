@@ -6,4 +6,4 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-folio-core = { path = "../folio-core" }
+folio-core = { version = "0.1.0", path = "../folio-core" }
