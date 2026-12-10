@@ -1,0 +1,29 @@
+name: Feature
+description: Propose a product or engineering change
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What should be true when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why now
+      description: User problem, evidence, or constraint that makes this worth doing.
+    validations:
+      required: true
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Non-goals
+      description: What this change deliberately does not cover.
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation
+      description: How we will know it works, including the latency or cross-platform check.
