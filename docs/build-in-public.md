@@ -5,7 +5,7 @@ Folio is built in public: the repo, the decisions, the failures and the numbers.
 ## What we publish
 
 - The repository, its specs and its CI results.
-- A weekly devlog in `docs/devlog/`.
+- A daily devlog in `docs/devlog/`.
 - Milestone posts: first stroke, first OCR, first Windows build, first latency measurement.
 - Honest numbers: pointer-to-paint p95, dropped frames, test counts, bundle size.
 - Decisions and reversals, with the reason.
@@ -19,7 +19,7 @@ Folio is built in public: the repo, the decisions, the failures and the numbers.
 
 ## Cadence
 
-- **Friday:** weekly devlog, even when the week was slow.
+- **Every day:** a short devlog entry in `docs/devlog/`, even a few lines. The trail matters more than the polish.
 - **On merge:** one short post per significant change, with a screenshot or a number.
 - **On failure:** a short note when a decision is reversed. It builds trust faster than a polished launch.
 
@@ -30,7 +30,7 @@ Start with two, not five:
 1. GitHub: repo, issues, releases, discussions.
 2. One social channel where the audience already is. Pick X or LinkedIn, not both at the start.
 
-Cross-post the weekly devlog. Keep the canonical version in the repo.
+Cross-post each devlog entry. Keep the canonical version in the repo.
 
 ## First posts
 
