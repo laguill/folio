@@ -13,6 +13,8 @@ runs the latency measurements, the pen work and the Windows cross-checks.
   behind the Cosmos SSO plus the app password.
 - Image built from the official OpenCode binary on a Debian slim base with git, gh and ripgrep.
 - Workspace: `/projects/folio`. Limits: 3 GiB, 2 CPUs, no new privileges.
+- The vault is mounted read-write at `/vault`. It is the source of the method and the skills, and
+  the agent can process the inbox and edit notes. The repo is the output, never a copy of the method.
 - Named volumes for sessions and provider auth, so the container can be recreated safely.
 - The server password lives with the operator, outside this repository.
 
