@@ -38,5 +38,5 @@ Every non-trivial change starts as an OpenSpec change:
 ```
 
 Read `docs/constitution.md` before changing architecture. Read `docs/factory.md` for the free
-issue-to-PR loop, `docs/openhands.md` for the agent sandbox, `docs/build-in-public.md` for the
+issue-to-PR loop, `docs/agent-hosting.md` for the agent hosts, `docs/build-in-public.md` for the
 publishing cadence, and `docs/brand.md` for the Folio palette. Read `AGENTS.md` if you are an agent.
