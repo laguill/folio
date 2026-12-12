@@ -1,0 +1,11 @@
+[package]
+name = "folio-perf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Trace analysis for Folio's pointer-to-paint measurements"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio latency probe</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #111;
+      }
+
+      canvas {
+        display: block;
+        width: 3840px;
+        height: 2160px;
+        background: #fff;
+      }
+
+      #hud {
+        position: fixed;
+        left: 16px;
+        bottom: 16px;
+        padding: 10px 14px;
+        border-radius: 6px;
+        background: #000c;
+        color: #eee;
+        font: 13px/1.5 ui-monospace, sfmono-regular, monospace;
+        max-width: 560px;
+      }
+
+      #hud button {
+        margin-top: 8px;
+        padding: 4px 10px;
+        font: inherit;
+        color: #111;
+        background: #c084fc;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+
+      #out {
+        position: fixed;
+        inset: 24px;
+        display: none;
+        overflow: auto;
+        margin: 0;
+        padding: 16px;
+        background: #000e;
+        color: #ddd;
+        font: 12px/1.5 ui-monospace, sfmono-regular, monospace;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="ink" width="3840" height="2160"></canvas>
+    <div id="hud">
+      Folio latency probe. Run at 3840x2160, 100% scaling, no other load.
+      <div id="status">starting</div>
+      <button id="copy" type="button" hidden>Copy trace JSON</button>
+    </div>
+    <pre id="out"></pre>
+    <script src="./probe.js"></script>
+  </body>
+</html>
