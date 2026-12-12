@@ -11,8 +11,8 @@ Status: walking skeleton. The canvas, pressure pipeline and OCR arrive through O
 - OpenSpec for change-driven specs.
 - Biome, Vitest, Playwright, rustfmt, clippy, nextest, cargo-deny in CI.
 
-The desktop shell is not frozen yet. A latency spike will choose between Tauri and Electron; see
-`docs/adr/0001-stack.md`.
+The desktop shell is Tauri 2, with WebKitGTK on Linux and WebView2 on Windows; the latency gate and the
+reopening condition are in `docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack.
 
 ## Commands
 
@@ -25,6 +25,9 @@ cargo test        # Rust core
 cargo nextest run # if installed
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
+
+# latency: analyse a trace recorded by perf/probe.html (see docs/perf.md)
+cargo run -p folio-perf -- analyze perf/results/<trace>.json
 ```
 
 ## Workflow
