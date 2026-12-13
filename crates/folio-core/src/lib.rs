@@ -1,31 +1,62 @@
-//! UI-agnostic core for Folio: points, strokes, bounds and serialization.
+//! UI-agnostic core for Folio: page model, bounds and versioned serialization.
 //!
-//! The canvas frontend owns rendering and input. This crate owns the document
-//! model so that the format, hit-testing and exports stay stable across shells.
+//! The canvas owns rendering and input. This crate owns the document model so
+//! the page format, hit-testing and exports stay stable across shells. It has no
+//! Tauri, React or filesystem dependency: a `.folio` file is encoded and decoded
+//! in memory.
+//!
+//! A page file is a gzip stream whose payload is one UTF-8 JSON document. The
+//! JSON payload keeps the `format` and `version` fields, so a reader can still
+//! refuse a future version before parsing the body.
 
+use std::io::{Read, Write};
+
+use flate2::Compression;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
+
+/// Value of [`Page::format`] for every page this build writes.
+pub const PAGE_FORMAT: &str = "folio.page/1";
+
+/// The only page version this build reads and writes.
+pub const PAGE_VERSION: u32 = 1;
+
+/// Largest timestamp a JavaScript reader can hold exactly, 2^53 - 1.
+pub const MAX_TIME_US: i64 = 9_007_199_254_740_991;
 
 /// A single sample from a stylus or pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
+    /// X in CSS pixels at 100% zoom, origin at the page's top-left corner.
     pub x: f32,
+    /// Y in CSS pixels at 100% zoom, origin at the page's top-left corner.
     pub y: f32,
-    /// Normalized pressure in `[0, 1]`. Devices that do not report pressure
-    /// should pass `0.5`.
+    /// Normalized pressure in `[0, 1]`; devices without pressure report `0.5`.
     pub pressure: f32,
+    /// Tilt from the vertical, in degrees; `0` when the device reports none.
+    pub tilt_x: f32,
+    /// Tilt from the vertical, in degrees; `0` when the device reports none.
+    pub tilt_y: f32,
+    /// Sample time on the device clock, in whole microseconds.
+    pub time_us: i64,
 }
 
 impl Point {
+    /// A point with no tilt and no timestamp; set the fields for a real sample.
     pub fn new(x: f32, y: f32, pressure: f32) -> Self {
         Self {
             x,
             y,
             pressure: pressure.clamp(0.0, 1.0),
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            time_us: 0,
         }
     }
 }
 
-/// An ordered set of points, optionally split into a new stroke on pen-up.
+/// An ordered set of points, split on pen-up.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
     pub points: Vec<Point>,
@@ -79,9 +110,208 @@ impl Bounds {
     }
 }
 
+/// One page, as stored in a single `.folio` file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Page {
+    /// Always `folio.page/1` for this version; see `docs/format.md`.
+    pub format: String,
+    /// Integer format version; unknown values are refused, never guessed.
+    pub version: u32,
+    /// Page width in CSS pixels at 100% zoom.
+    pub width: f32,
+    /// Page height in CSS pixels at 100% zoom.
+    pub height: f32,
+    /// Strokes in drawing order.
+    pub strokes: Vec<Stroke>,
+}
+
+impl Page {
+    pub fn new(width: f32, height: f32) -> Self {
+        Self {
+            format: PAGE_FORMAT.to_owned(),
+            version: PAGE_VERSION,
+            width,
+            height,
+            strokes: Vec::new(),
+        }
+    }
+
+    /// Parse a page JSON payload, refusing an unknown format or version with a
+    /// clear error.
+    ///
+    /// The header is read first so a future file is reported as unsupported even
+    /// when its body no longer matches this version's shape.
+    pub fn from_json(json: &str) -> Result<Self, PageError> {
+        Self::from_json_slice(json.as_bytes())
+    }
+
+    /// Parse a `.folio` file: check the gzip magic, decompress the payload, then
+    /// parse it. A file that is not valid gzip or whose payload is not readable
+    /// JSON is refused.
+    ///
+    /// `to_json` and `from_json` stay public so the decompressed payload can be
+    /// inspected without this envelope, but production readers should call this
+    /// function and get the gzip check for free.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, PageError> {
+        if !bytes.starts_with(&[0x1f, 0x8b]) {
+            return Err(PageError::NotGzip);
+        }
+
+        let mut decoder = GzDecoder::new(bytes);
+        let mut payload = Vec::new();
+        decoder
+            .read_to_end(&mut payload)
+            .map_err(|_| PageError::NotGzip)?;
+        Self::from_json_slice(&payload)
+    }
+
+    fn from_json_slice(json: &[u8]) -> Result<Self, PageError> {
+        #[derive(Deserialize)]
+        struct Header {
+            format: String,
+            version: u32,
+        }
+
+        let header: Header = serde_json::from_slice(json)?;
+        if header.version != PAGE_VERSION {
+            return Err(PageError::UnsupportedVersion(header.version));
+        }
+        if header.format != PAGE_FORMAT {
+            return Err(PageError::UnsupportedFormat(header.format));
+        }
+
+        let page: Self = serde_json::from_slice(json)?;
+        page.validate()?;
+        Ok(page)
+    }
+
+    /// Serialize the JSON payload to readable, stable JSON. Values round-trip
+    /// exactly. Kept public so a page can be inspected without the gzip layer.
+    pub fn to_json(&self) -> Result<String, PageError> {
+        self.validate()?;
+        Ok(serde_json::to_string_pretty(self)?)
+    }
+
+    /// Encode a page as a `.folio` file: a gzip stream containing the JSON
+    /// payload. The output is deterministic for a given page.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, PageError> {
+        let json = self.to_json()?;
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(json.as_bytes())?;
+        Ok(encoder.finish()?)
+    }
+
+    fn validate(&self) -> Result<(), PageError> {
+        if self.format != PAGE_FORMAT {
+            return Err(PageError::UnsupportedFormat(self.format.clone()));
+        }
+        if self.version != PAGE_VERSION {
+            return Err(PageError::UnsupportedVersion(self.version));
+        }
+        if !(self.width.is_finite()
+            && self.height.is_finite()
+            && self.width > 0.0
+            && self.height > 0.0)
+        {
+            return Err(PageError::Invalid(
+                "page dimensions must be finite and positive".to_owned(),
+            ));
+        }
+
+        let mut previous_time: Option<i64> = None;
+        for point in self.strokes.iter().flat_map(|stroke| &stroke.points) {
+            if !point.x.is_finite() || !point.y.is_finite() {
+                return Err(PageError::Invalid("coordinates must be finite".to_owned()));
+            }
+            if !point.pressure.is_finite() || !(0.0..=1.0).contains(&point.pressure) {
+                return Err(PageError::Invalid(
+                    "pressure must be within [0, 1]".to_owned(),
+                ));
+            }
+            if !point.tilt_x.is_finite() || !point.tilt_y.is_finite() {
+                return Err(PageError::Invalid("tilt must be finite".to_owned()));
+            }
+            if point.time_us < 0 || point.time_us > MAX_TIME_US {
+                return Err(PageError::Invalid(
+                    "time_us must be within 0..=2^53-1 to stay exact in JavaScript".to_owned(),
+                ));
+            }
+            if let Some(previous) = previous_time {
+                if point.time_us < previous {
+                    return Err(PageError::Invalid(
+                        "time_us must be non-decreasing across the page".to_owned(),
+                    ));
+                }
+            }
+            previous_time = Some(point.time_us);
+        }
+
+        Ok(())
+    }
+}
+
+/// Why a page file was refused.
+#[derive(Debug)]
+pub enum PageError {
+    Malformed(serde_json::Error),
+    NotGzip,
+    Io(std::io::Error),
+    UnsupportedFormat(String),
+    UnsupportedVersion(u32),
+    Invalid(String),
+}
+
+impl std::fmt::Display for PageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Malformed(error) => write!(f, "malformed page file: {error}"),
+            Self::NotGzip => write!(f, "not a gzip-compressed page file"),
+            Self::Io(error) => write!(f, "could not encode the page file: {error}"),
+            Self::UnsupportedFormat(format) => write!(f, "unsupported page format: {format}"),
+            Self::UnsupportedVersion(version) => write!(f, "unsupported page version: {version}"),
+            Self::Invalid(reason) => write!(f, "invalid page: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for PageError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Malformed(error) => Some(error),
+            Self::Io(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for PageError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Malformed(error)
+    }
+}
+
+impl From<std::io::Error> for PageError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn point(x: f32, y: f32, time_us: i64) -> Point {
+        Point {
+            time_us,
+            ..Point::new(x, y, 0.5)
+        }
+    }
+
+    fn gzip(payload: &[u8]) -> Vec<u8> {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(payload).expect("write payload");
+        encoder.finish().expect("finish gzip stream")
+    }
 
     #[test]
     fn pressure_is_clamped() {
@@ -112,10 +342,194 @@ mod tests {
     }
 
     #[test]
-    fn stroke_round_trips_through_json() {
-        let stroke = Stroke::new(vec![Point::new(0.5, 0.25, 0.75)]);
-        let json = serde_json::to_string(&stroke).expect("serialize");
-        let decoded: Stroke = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(stroke, decoded);
+    fn page_round_trips_without_loss() {
+        let mut page = Page::new(1280.0, 900.0);
+        page.strokes.push(Stroke::new(vec![
+            Point {
+                tilt_x: 12.5,
+                tilt_y: -3.25,
+                time_us: 1_700_000_000_123,
+                ..Point::new(10.5, 20.25, 0.312_345_67)
+            },
+            Point {
+                tilt_x: -45.0,
+                tilt_y: 1.75,
+                time_us: 1_700_000_000_456,
+                ..Point::new(-7.125, 3.5, 1.0)
+            },
+        ]));
+
+        let json = page.to_json().expect("serialize");
+        assert!(json.contains("\"format\": \"folio.page/1\""));
+        assert!(json.contains("\"version\": 1"));
+        assert_eq!(Page::from_json(&json).expect("deserialize"), page);
+    }
+
+    #[test]
+    fn page_round_trips_through_the_gzip_envelope() {
+        let mut page = Page::new(1280.0, 900.0);
+        page.strokes.push(Stroke::new(vec![point(10.5, 20.25, 1)]));
+
+        let bytes = page.to_bytes().expect("encode");
+        assert_eq!(&bytes[..2], [0x1f, 0x8b], "gzip magic");
+        assert_eq!(Page::from_bytes(&bytes).expect("decode"), page);
+        assert_eq!(bytes, page.to_bytes().expect("encode"), "deterministic");
+    }
+
+    #[test]
+    fn two_stroke_page_keeps_stroke_order() {
+        let mut page = Page::new(1280.0, 900.0);
+        page.strokes.push(Stroke::new(vec![point(1.0, 2.0, 10)]));
+        page.strokes.push(Stroke::new(vec![point(3.0, 4.0, 20)]));
+
+        let bytes = page.to_bytes().expect("encode");
+        let reloaded = Page::from_bytes(&bytes).expect("decode");
+
+        assert_eq!(reloaded, page);
+        assert_eq!(reloaded.strokes.len(), 2);
+        assert_eq!(reloaded.strokes[0].points[0].x, 1.0);
+        assert_eq!(reloaded.strokes[1].points[0].x, 3.0);
+    }
+
+    #[test]
+    fn empty_page_round_trips_through_the_envelope() {
+        let page = Page::new(1280.0, 900.0);
+
+        let bytes = page.to_bytes().expect("encode");
+        let reloaded = Page::from_bytes(&bytes).expect("decode");
+
+        assert_eq!(reloaded, page);
+        assert_eq!(reloaded.width, 1280.0);
+        assert_eq!(reloaded.height, 900.0);
+        assert!(reloaded.strokes.is_empty());
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored_on_read() {
+        let json = r##"{
+            "format": "folio.page/1",
+            "version": 1,
+            "width": 10.0,
+            "height": 10.0,
+            "title": "a field from a later build",
+            "strokes": [{
+                "points": [{
+                    "x": 0.0, "y": 0.0, "pressure": 0.5,
+                    "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 0,
+                    "azimuth": 12.0
+                }],
+                "color": "#000000"
+            }]
+        }"##;
+
+        let page = Page::from_json(json).expect("unknown fields are ignored");
+        assert_eq!(page.strokes.len(), 1);
+        assert_eq!(page.strokes[0].points.len(), 1);
+    }
+
+    #[test]
+    fn decreasing_timestamps_inside_a_stroke_are_refused() {
+        let mut page = Page::new(10.0, 10.0);
+        page.strokes
+            .push(Stroke::new(vec![point(0.0, 0.0, 20), point(1.0, 1.0, 19)]));
+
+        assert!(matches!(page.to_json(), Err(PageError::Invalid(_))));
+    }
+
+    #[test]
+    fn decreasing_timestamps_across_strokes_are_refused() {
+        let mut page = Page::new(10.0, 10.0);
+        page.strokes.push(Stroke::new(vec![point(0.0, 0.0, 20)]));
+        page.strokes.push(Stroke::new(vec![point(1.0, 1.0, 19)]));
+
+        assert!(matches!(page.to_json(), Err(PageError::Invalid(_))));
+        assert!(matches!(page.to_bytes(), Err(PageError::Invalid(_))));
+    }
+
+    #[test]
+    fn non_gzip_file_is_refused() {
+        assert!(matches!(Page::from_bytes(b""), Err(PageError::NotGzip)));
+        assert!(matches!(
+            Page::from_bytes(br#"{"format":"folio.page/1","version":1}"#),
+            Err(PageError::NotGzip)
+        ));
+    }
+
+    #[test]
+    fn corrupt_gzip_file_is_refused() {
+        let mut bytes = Page::new(10.0, 10.0).to_bytes().expect("encode");
+        bytes.truncate(bytes.len() / 2);
+
+        assert!(matches!(Page::from_bytes(&bytes), Err(PageError::NotGzip)));
+    }
+
+    #[test]
+    fn gzip_payload_without_readable_json_is_refused() {
+        let bytes = gzip(b"{\"format\": \"folio.page/1\"");
+
+        assert!(matches!(
+            Page::from_bytes(&bytes),
+            Err(PageError::Malformed(_))
+        ));
+    }
+
+    #[test]
+    fn unknown_version_is_refused_before_the_body() {
+        // The body is not a valid version 1 page: only a header-first reader can
+        // report the version instead of a parse error.
+        let json =
+            r#"{"format":"folio.page/1","version":2,"width":1280.0,"height":900.0,"layers":[]}"#;
+        assert!(matches!(
+            Page::from_json(json),
+            Err(PageError::UnsupportedVersion(2))
+        ));
+    }
+
+    #[test]
+    fn unknown_format_is_refused() {
+        let json =
+            r#"{"format":"other.page/1","version":1,"width":10.0,"height":10.0,"strokes":[]}"#;
+        assert!(matches!(
+            Page::from_json(json),
+            Err(PageError::UnsupportedFormat(_))
+        ));
+    }
+
+    #[test]
+    fn malformed_file_is_refused() {
+        assert!(matches!(
+            Page::from_json("{\"format\": \"folio.page/1\""),
+            Err(PageError::Malformed(_))
+        ));
+        assert!(matches!(
+            Page::from_json("null"),
+            Err(PageError::Malformed(_))
+        ));
+        assert!(matches!(
+            Page::from_json(r#"{"format":"folio.page/1","version":1}"#),
+            Err(PageError::Malformed(_))
+        ));
+    }
+
+    #[test]
+    fn out_of_range_pressure_is_refused() {
+        let json = r#"{"format":"folio.page/1","version":1,"width":10.0,"height":10.0,"strokes":[{"points":[{"x":0.0,"y":0.0,"pressure":1.5,"tilt_x":0.0,"tilt_y":0.0,"time_us":0}]}]}"#;
+        assert!(matches!(Page::from_json(json), Err(PageError::Invalid(_))));
+    }
+
+    #[test]
+    fn time_beyond_the_javascript_safe_range_is_refused() {
+        let json = r#"{"format":"folio.page/1","version":1,"width":10.0,"height":10.0,"strokes":[{"points":[{"x":0.0,"y":0.0,"pressure":0.5,"tilt_x":0.0,"tilt_y":0.0,"time_us":9007199254740993}]}]}"#;
+        assert!(matches!(Page::from_json(json), Err(PageError::Invalid(_))));
+    }
+
+    #[test]
+    fn a_future_version_is_reported_as_unsupported_before_the_format() {
+        let json =
+            r#"{"format":"folio.page/2","version":2,"width":10.0,"height":10.0,"strokes":[]}"#;
+        assert!(matches!(
+            Page::from_json(json),
+            Err(PageError::UnsupportedVersion(2))
+        ));
     }
 }

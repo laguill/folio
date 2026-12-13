@@ -1,0 +1,117 @@
+# Page format, version 1
+
+A Folio page is one `.folio` file: a gzip stream whose payload is a single UTF-8 JSON document.
+The envelope keeps pages small on disk and on the wire, the way Rnote, Xournal++ and VectorCraft store
+their documents. The payload stays inspectable without Folio: `gunzip -c` returns readable JSON, and
+any JSON parser can open it. The Rust core owns the shape in `crates/folio-core/src/lib.rs`; this
+document is the contract for that code and for external tools.
+
+## Encoding
+
+- The file is a gzip stream (RFC 1952). A reader must see the two magic bytes `1f 8b`.
+- The gzip payload is one UTF-8 JSON document, pretty-printed with two-space indentation.
+- One page per file. No index, no database, no sidecar file.
+- Floating-point values are written in the shortest form that round-trips the `f32` exactly.
+- The writer is deterministic within a build: the same page encodes to the same bytes with the same
+  compressor version.
+
+## Inspecting a file
+
+```bash
+file page.folio                        # gzip compressed data
+gzip -t page.folio                     # integrity check, no output when valid
+gunzip -c page.folio                   # the JSON payload
+gunzip -c page.folio | jq .            # the JSON payload, formatted by jq
+```
+
+`gunzip -c page.folio > page.json` extracts the payload for a diff or a bug report. Do not edit the
+extracted JSON and re-compress it by hand: a writer that skips validation can store a page Folio
+refuses to reopen.
+
+## Top level
+
+| Field | Type | Meaning |
+|---|---|---|
+| `format` | string | Always `folio.page/1`. Identifies the format family. |
+| `version` | integer | Always `1` for this document. Unknown values are refused. |
+| `width` | number | Page width in CSS pixels at 100% zoom. Positive and finite. |
+| `height` | number | Page height in CSS pixels at 100% zoom. Positive and finite. |
+| `strokes` | array | Strokes in drawing order. May be empty. |
+
+## Strokes and points
+
+A stroke is `{ "points": [...] }`: an ordered set of samples, split on pen-up. A point has:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `x` | number | Horizontal position in CSS pixels, origin at the page's top-left, y down. |
+| `y` | number | Vertical position in CSS pixels, origin at the page's top-left, y down. |
+| `pressure` | number | Normalized pressure in `[0, 1]`. Devices without pressure report `0.5`. |
+| `tilt_x` | number | Tilt in degrees from the vertical. `0` when the device reports none. |
+| `tilt_y` | number | Tilt in degrees from the vertical. `0` when the device reports none. |
+| `time_us` | integer | Sample time in whole microseconds. Between 0 and 2^53 - 1, so a JavaScript reader keeps it exact. Non-decreasing across the whole page, including between two strokes. |
+
+Coordinates are not scaled, snapped or rounded on save or load: 100% zoom means one CSS pixel in the
+file is one CSS pixel on screen. `time_us` uses the device clock, so its origin is arbitrary; only the
+differences between samples are meaningful. Two consecutive strokes may share a timestamp, but a page
+whose timestamps go backwards is refused: the stroke order and each sample order must survive a reload.
+
+## Complete example
+
+`gunzip -c page.folio` prints:
+
+```json
+{
+  "format": "folio.page/1",
+  "version": 1,
+  "width": 1280.0,
+  "height": 900.0,
+  "strokes": [
+    {
+      "points": [
+        { "x": 10.5, "y": 20.25, "pressure": 0.31, "tilt_x": 12.5, "tilt_y": -3.25, "time_us": 1700000000123 },
+        { "x": 14.75, "y": 24.0, "pressure": 0.62, "tilt_x": 11.0, "tilt_y": -2.5, "time_us": 1700000000888 }
+      ]
+    },
+    {
+      "points": [
+        { "x": 200.0, "y": 120.0, "pressure": 0.5, "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 1700000004000 }
+      ]
+    }
+  ]
+}
+```
+
+The file itself starts with the gzip magic bytes, not with `{`. Its size depends on the content and on
+the compressor version, so a byte-for-byte comparison is only meaningful between files written by the
+same build.
+
+## Reader rules
+
+A reader MUST:
+
+1. refuse a file that is not a valid gzip stream, before attempting to read JSON;
+2. decompress the payload, then parse the header first and refuse an unknown `format` or `version` with
+   a clear error;
+3. refuse malformed JSON, a missing required field, a non-finite coordinate, a pressure outside
+   `[0, 1]`, or a `time_us` that decreases anywhere in the page, including between two strokes;
+4. ignore fields it does not know, so an additive field does not break older readers;
+5. never overwrite a file it could not read.
+
+A refused file is left untouched. Folio does not repair, migrate or partially load it.
+
+## Evolution rules
+
+- **Additive, optional field, meaning unchanged:** stays in `folio.page/1`. Older readers ignore it,
+  and a page that loses the field when rewritten must render identically without it.
+- **Additive field that changes rendering:** bumps `version` and `format` to `folio.page/2`.
+- **Changed meaning, unit, coordinate system, required field, or removed field:** bumps `version` and
+  `format` to `folio.page/2`. There is no in-place migration inside version 1.
+- **New version:** readers refuse it by version number, even when the body happens to parse. Writers
+  only write the version their code implements.
+- The number in `format` and the integer `version` always move together, so a human can see at a glance
+  which contract the file follows.
+- **The gzip envelope is stable.** It carries exactly one JSON document; it does not encode a page
+  count, a layer list or an offset table. A later multi-page document can keep the same envelope and
+  change the JSON root, with a new `format` and `version`, so existing `.folio` files stay readable by
+  the build that wrote them.
