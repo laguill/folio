@@ -1,6 +1,6 @@
 # ADR 0001: stack and boundaries
 
-Status: accepted for the walking skeleton, shell pending a latency spike.
+Status: accepted for the walking skeleton; the shell decision moved to ADR 0002.
 
 ## Context
 
@@ -16,8 +16,9 @@ Linux-native tools), or lock the note model into a proprietary canvas.
   not the live stroke.
 - **Canvas:** custom ink surface. Excalidraw is the reference for diagram blocks, not the primary
   surface. tldraw is excluded until a commercial licence is bought.
-- **Shell:** Tauri 2 or Electron. Decision deferred to a spike measuring pointer-to-paint on the
-  reference X1. Tauri on Linux uses WebKitGTK, which is a known risk for a 4K canvas.
+- **Shell:** Tauri 2. This decision moved to ADR 0002: accepted, with the WebKitGTK 4K risk and a
+  reopening condition on the F1.2 latency spike. Tauri on Linux uses WebKitGTK, which stays the main
+  performance risk for a 4K canvas.
 - **Storage:** plain files plus a rebuildable SQLite/FTS5 index. No Convex, no hosted database.
 - **Auth:** none in v1. A single-user desktop app relies on the OS session. Auth arrives only with
   a sync service.

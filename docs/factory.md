@@ -33,7 +33,8 @@ GitHub issue
 - `cargo nextest run --workspace`
 - `cargo deny check`
 - `pnpm lint`, `pnpm test`, `pnpm build`
-- Pointer-to-paint p95 under 30 ms at 3840x2160 when the canvas changes
+- Perceived pointer-to-paint p95 at or under 40 ms and draw p95 strictly under 30 ms at 3840x2160 when
+  the canvas changes (ADR 0003)
 - Linux and Windows before merge
 
 ## Cost
