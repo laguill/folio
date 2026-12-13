@@ -2,7 +2,9 @@
 //!
 //! A recorder runs inside a webview, drives the fixed 4K scenario and writes a
 //! JSON trace. This crate validates that trace and turns it into p50, p95,
-//! dropped-frame percentage and a verdict against the constitution's gate.
+//! dropped-frame percentage and a verdict against the two latency budgets of
+//! ADR 0003: perceived pointer-to-paint p95 at or under 40 ms, and internal draw
+//! p95 strictly under 30 ms, both mandatory.
 //!
 //! The crate is UI-agnostic and shell-agnostic: it reads a versioned trace and
 //! never touches a window, a canvas or the filesystem.
@@ -19,8 +21,16 @@ pub const REFERENCE_WIDTH: u32 = 3840;
 pub const REFERENCE_HEIGHT: u32 = 2160;
 /// Minimum sample count a comparable run must hold.
 pub const MIN_SAMPLES: usize = 2000;
-/// Gate: the gated p95 must stay under this value, in milliseconds.
-pub const GATE_P95_MS: f64 = 30.0;
+/// Product budget: perceived p95 must stay at or under this value, in milliseconds.
+///
+/// Perceived means the pointer sample to the pixels displayed on screen, measured
+/// as the draw timestamp plus one refresh interval (ADR 0003).
+pub const PERCEIVED_MAX_P95_MS: f64 = 40.0;
+/// Internal budget: draw p95 must stay strictly under this value, in milliseconds.
+///
+/// Draw means the pointer sample to the animation frame submitted to the
+/// compositor, the constitution's engineering gate (ADR 0003).
+pub const DRAW_MAX_P95_MS: f64 = 30.0;
 /// Gate: dropped frames must stay at or under this percentage.
 pub const GATE_DROPPED_PERCENT: f64 = 1.0;
 
@@ -186,7 +196,7 @@ pub fn percentile(sorted: &[f64], p: f64) -> Option<f64> {
 /// Outcome of the gate comparison.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verdict {
-    /// The run meets the constitution's thresholds.
+    /// The run meets both latency budgets and the dropped-frame limit.
     Pass,
     /// The run misses at least one threshold.
     Fail { reasons: Vec<String> },
@@ -194,20 +204,21 @@ pub enum Verdict {
     NotAMeasurement,
 }
 
-/// Thresholds and gate convention applied by [`analyze`].
+/// Thresholds applied by [`analyze`]. Both latency budgets are always applied.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Options {
-    /// Gate the presented value (draw plus one refresh interval) instead of the draw value.
-    pub gate_on_presented: bool,
-    pub max_p95_ms: f64,
+    /// Product budget: perceived p95 at or under this value, in milliseconds.
+    pub max_p95_perceived_ms: f64,
+    /// Internal budget: draw p95 strictly under this value, in milliseconds.
+    pub max_p95_draw_ms: f64,
     pub max_dropped_percent: f64,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
-            gate_on_presented: false,
-            max_p95_ms: GATE_P95_MS,
+            max_p95_perceived_ms: PERCEIVED_MAX_P95_MS,
+            max_p95_draw_ms: DRAW_MAX_P95_MS,
             max_dropped_percent: GATE_DROPPED_PERCENT,
         }
     }
@@ -217,12 +228,29 @@ impl Default for Options {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Analysis {
     pub samples: usize,
+    /// Input timestamp to the pixels displayed: draw plus one refresh interval.
+    pub perceived: Stats,
+    /// Input timestamp to the frame submitted to the compositor, a diagnostic and the internal budget.
     pub draw: Stats,
-    pub presented: Stats,
-    /// p95 actually compared with the gate, from `draw` or `presented`.
-    pub gated_p95_ms: f64,
     pub dropped_percent: f64,
     pub verdict: Verdict,
+}
+
+impl Analysis {
+    /// Product budget outcome: perceived p95 at or under the limit.
+    pub fn perceived_pass(&self, options: &Options) -> bool {
+        self.perceived.p95_ms <= options.max_p95_perceived_ms
+    }
+
+    /// Internal budget outcome: draw p95 strictly under the limit.
+    pub fn draw_pass(&self, options: &Options) -> bool {
+        self.draw.p95_ms < options.max_p95_draw_ms
+    }
+
+    /// Frame outcome: dropped frames at or under the limit.
+    pub fn dropped_pass(&self, options: &Options) -> bool {
+        self.dropped_percent <= options.max_dropped_percent
+    }
 }
 
 impl Trace {
@@ -277,7 +305,7 @@ impl Trace {
     }
 }
 
-/// Validates a trace, computes its statistics and compares them with the gate.
+/// Validates a trace, computes its statistics and compares them with both budgets.
 pub fn analyze(trace: &Trace, options: &Options) -> Result<Analysis, TraceError> {
     trace.validate()?;
 
@@ -288,16 +316,10 @@ pub fn analyze(trace: &Trace, options: &Options) -> Result<Analysis, TraceError>
         .iter()
         .map(|sample| (sample.draw_us - sample.input_us) as f64 / 1000.0)
         .collect();
-    let mut presented: Vec<f64> = draw.iter().map(|value| value + offset_ms).collect();
+    let mut perceived: Vec<f64> = draw.iter().map(|value| value + offset_ms).collect();
 
     let draw = Stats::from_values(&mut draw).ok_or(TraceError::EmptySamples)?;
-    let presented = Stats::from_values(&mut presented).ok_or(TraceError::EmptySamples)?;
-
-    let gated_p95_ms = if options.gate_on_presented {
-        presented.p95_ms
-    } else {
-        draw.p95_ms
-    };
+    let perceived = Stats::from_values(&mut perceived).ok_or(TraceError::EmptySamples)?;
 
     let dropped_percent = 100.0 * (trace.frames.expected - trace.frames.painted) as f64
         / trace.frames.expected as f64;
@@ -305,25 +327,35 @@ pub fn analyze(trace: &Trace, options: &Options) -> Result<Analysis, TraceError>
     let verdict = if trace.host.synthetic {
         Verdict::NotAMeasurement
     } else {
-        gate(gated_p95_ms, dropped_percent, options)
+        gate(perceived.p95_ms, draw.p95_ms, dropped_percent, options)
     };
 
     Ok(Analysis {
         samples: trace.samples.len(),
+        perceived,
         draw,
-        presented,
-        gated_p95_ms,
         dropped_percent,
         verdict,
     })
 }
 
-fn gate(p95_ms: f64, dropped_percent: f64, options: &Options) -> Verdict {
+fn gate(
+    perceived_p95_ms: f64,
+    draw_p95_ms: f64,
+    dropped_percent: f64,
+    options: &Options,
+) -> Verdict {
     let mut reasons = Vec::new();
-    if p95_ms >= options.max_p95_ms {
+    if perceived_p95_ms > options.max_p95_perceived_ms {
         reasons.push(format!(
-            "p95 {p95_ms:.2} ms is not below {:.2} ms",
-            options.max_p95_ms
+            "perceived p95 {perceived_p95_ms:.2} ms is above {:.2} ms",
+            options.max_p95_perceived_ms
+        ));
+    }
+    if draw_p95_ms >= options.max_p95_draw_ms {
+        reasons.push(format!(
+            "draw p95 {draw_p95_ms:.2} ms is not below {:.2} ms",
+            options.max_p95_draw_ms
         ));
     }
     if dropped_percent > options.max_dropped_percent {
@@ -406,6 +438,18 @@ mod tests {
         trace
     }
 
+    /// A measured trace whose every draw latency is exactly `draw_ms`, so the
+    /// budget boundaries can be tested without the synthetic jitter.
+    fn exact(draw_ms: f64, dropped_percent: f64) -> Trace {
+        let mut trace = synthetic(draw_ms, draw_ms, dropped_percent);
+        trace.host.synthetic = false;
+        let latency_us = (draw_ms * 1000.0).round() as u64;
+        for sample in &mut trace.samples {
+            sample.draw_us = sample.input_us + latency_us;
+        }
+        trace
+    }
+
     #[test]
     fn percentiles_use_nearest_rank() {
         let values: Vec<f64> = (1..=100).map(f64::from).collect();
@@ -432,44 +476,68 @@ mod tests {
     }
 
     #[test]
-    fn gate_passes_under_thresholds() {
+    fn gate_passes_under_both_budgets() {
         let analysis = analyze(&measured(6.0, 10.0, 0.0), &Options::default()).expect("analysis");
         assert_eq!(analysis.verdict, Verdict::Pass);
         assert!((analysis.draw.p95_ms - 10.0).abs() < 0.5);
-        assert!((analysis.presented.p95_ms - 26.667).abs() < 1.0);
+        assert!((analysis.perceived.p95_ms - 26.667).abs() < 1.0);
     }
 
     #[test]
-    fn gate_fails_on_p95() {
-        let analysis = analyze(&measured(10.0, 40.0, 0.0), &Options::default()).expect("analysis");
+    fn gate_fails_when_perceived_p95_exceeds_the_product_budget() {
+        // 23.5 ms draw passes the internal budget, but plus one 60 Hz frame it
+        // reaches 40.17 ms, above the 40 ms product budget.
+        let analysis = analyze(&exact(23.5, 0.0), &Options::default()).expect("analysis");
+        assert!(analysis.draw_pass(&Options::default()));
+        assert!(!analysis.perceived_pass(&Options::default()));
         match analysis.verdict {
             Verdict::Fail { reasons } => {
-                assert!(reasons.iter().any(|reason| reason.contains("p95")));
+                assert!(reasons.iter().any(|reason| reason.contains("perceived")));
+                assert!(!reasons.iter().any(|reason| reason.contains("draw")));
             }
             other => panic!("expected a failure, got {other:?}"),
         }
     }
 
     #[test]
-    fn gate_can_use_the_presented_value() {
-        let options = Options {
-            gate_on_presented: true,
-            ..Options::default()
-        };
-        let analysis = analyze(&measured(10.0, 14.0, 0.0), &options).expect("analysis");
-        assert!(analysis.draw.p95_ms < GATE_P95_MS);
+    fn gate_fails_when_draw_p95_reaches_the_internal_budget() {
+        let analysis = analyze(&exact(30.0, 0.0), &Options::default()).expect("analysis");
+        assert!((analysis.draw.p95_ms - 30.0).abs() < 0.001);
         match analysis.verdict {
             Verdict::Fail { reasons } => {
-                assert!(reasons.iter().any(|reason| reason.contains("p95")));
+                assert!(reasons.iter().any(|reason| reason.contains("draw")));
             }
             other => panic!("expected a failure, got {other:?}"),
         }
     }
 
     #[test]
-    fn presented_always_adds_one_refresh() {
+    fn perceived_budget_is_inclusive() {
+        // At 50 Hz one frame is exactly 20 ms, so a 20 ms draw gives a
+        // perceived p95 of exactly 40.00 ms, which must pass.
+        let mut trace = exact(20.0, 0.0);
+        trace.display.refresh_hz = 50.0;
+        let analysis = analyze(&trace, &Options::default()).expect("analysis");
+        assert!((analysis.perceived.p95_ms - PERCEIVED_MAX_P95_MS).abs() < 1e-9);
+        assert_eq!(analysis.verdict, Verdict::Pass);
+    }
+
+    #[test]
+    fn both_budgets_are_applied_to_the_same_run() {
+        let analysis = analyze(&exact(35.0, 0.0), &Options::default()).expect("analysis");
+        match analysis.verdict {
+            Verdict::Fail { reasons } => {
+                assert!(reasons.iter().any(|reason| reason.contains("perceived")));
+                assert!(reasons.iter().any(|reason| reason.contains("draw")));
+            }
+            other => panic!("expected a failure, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn perceived_always_adds_one_refresh() {
         let analysis = analyze(&measured(6.0, 10.0, 0.0), &Options::default()).expect("analysis");
-        let offset = analysis.presented.p50_ms - analysis.draw.p50_ms;
+        let offset = analysis.perceived.p50_ms - analysis.draw.p50_ms;
         assert!((offset - 16.667).abs() < 0.01);
     }
 

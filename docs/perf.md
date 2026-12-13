@@ -2,10 +2,15 @@
 
 How Folio measures pointer-to-paint, and how two runs stay comparable.
 
-The gate comes from `docs/constitution.md`: p95 under **30 ms** at **3840x2160** on the reference
-machine, with **at most 1% dropped frames** during continuous writing. This document defines how
-those three numbers are produced. It exists so that the shell choice (ADR 0002) and every later canvas
-change can be judged on the same measurement.
+Pointer-to-paint means what the user sees: the pointer sample to the pixels displayed on screen. That
+perceived latency is the product budget, **p95 at or under 40 ms** at **3840x2160** on the reference
+machine. The draw latency, the sample to the frame submitted to the compositor, stays as a diagnostic
+and as the **internal budget, p95 strictly under 30 ms**. Dropped frames must stay at or under **1%**
+during continuous writing. `docs/adr/0003-latency-budgets.md` records why, and `docs/constitution.md`
+makes both budgets mandatory.
+
+This document defines how those numbers are produced. It exists so that the shell choice (ADR 0002)
+and every later canvas change can be judged on the same measurement.
 
 ## Reference conditions
 
@@ -40,18 +45,24 @@ them stay fair.
 
 ## Definitions
 
-**Pointer-to-paint** is `draw_us - input_us` for one sample:
+**Perceived pointer-to-paint** is `draw_us - input_us + one refresh interval` for one sample:
 
 - `input_us` is when the input sample becomes available to the app, in integer microseconds on the
   webview clock.
 - `draw_us` is the timestamp of the animation frame whose callback draws that sample. That is the
   moment the frame is submitted to the compositor.
+- One refresh interval is `1000 / refresh_hz` milliseconds: 16.667 ms at 60 Hz. It is the shortest
+  time in which the compositor can display a submitted frame.
 
-**Presentation** adds one refresh interval to every sample (16.667 ms at 60 Hz). The analyzer prints
-it for information; the gate uses the draw value by default, because WebKitGTK exposes no reliable
-presentation feedback and because a full extra frame at 60 Hz would make a 30 ms gate unreachable
-even for a perfect app. `--present` gates the presented value for anyone who wants the stricter
-reading.
+The webview cannot observe presentation directly: WebKitGTK exposes no reliable presentation feedback,
+and WebView2 does not expose a per-frame one either. The perceived value is therefore computed, not
+recorded, and it is a **floor**: a real run can be slower than the printed number if the compositor
+stalls. Two things guard that gap: the dropped-frame percentage, which counts frames that never ran,
+and the internal draw budget, which keeps one frame of headroom inside the product budget.
+
+**Draw latency** is `draw_us - input_us`. It is the engineering number: what the app and the webview
+spend before the frame leaves the process. It is printed on every run as a diagnostic and it is the
+internal budget.
 
 **p50 and p95** are nearest-rank percentiles of the sorted per-sample latencies: rank
 `ceil(p/100 * n)`, clamped to `[1, n]`. For 2000 samples, p95 is the 1900th value. No interpolation,
@@ -61,14 +72,32 @@ so a number can be recomputed by hand from the trace.
 `100 * (expected - painted) / expected`, where `expected` is the number of refresh intervals the run
 covered and `painted` is the number of animation frame callbacks that ran.
 
+## Budgets
+
+Both latency budgets and the frame limit are printed on every run and all three are mandatory. A
+verdict is a pass only when all of them hold.
+
+| Budget | Statistic | Limit | Fails when |
+|---|---|---|---|
+| Product, perceived | p95 perceived | `<= 40 ms` | perceived p95 is above 40.00 ms |
+| Internal, draw | p95 draw | `< 30 ms` | draw p95 is 30.00 ms or more |
+| Frames | dropped | `<= 1 %` | more than 1% of expected frames never ran |
+
+The perceived comparison is inclusive because 40 ms is the calibrated limit beyond which a stroke no
+longer follows the tip; the draw comparison is strict because it is the constitution's existing rule
+and it must keep one refresh of headroom. The limits are constants in `crates/folio-perf`. The CLI
+flags `--max-p95-perceived`, `--max-p95-draw` and `--max-dropped` exist to explore a trace on other
+hardware; any result cited for the product must come from the default limits.
+
 ## Tools
 
 Two pieces, one trace format, `folio.perf.trace/1`:
 
 - `perf/probe.html` + `perf/probe.js`: the recorder. Runs inside the webview under test, at 4K,
   drives the scenario and emits the trace JSON.
-- `crates/folio-perf`: the analyzer. Validates the trace, prints p50, p95, dropped frames and the
-  verdict. Exit codes: `0` pass, `1` usage or I/O, `2` gate failure, `3` unusable or synthetic trace.
+- `crates/folio-perf`: the analyzer. Validates the trace, prints the perceived and draw latencies,
+  the dropped-frame percentage, both budgets with their verdict, and the overall verdict. Exit codes:
+  `0` pass, `1` usage or I/O, `2` gate failure, `3` unusable or synthetic trace.
 
 ## Procedure
 
@@ -89,20 +118,30 @@ Two pieces, one trace format, `folio.perf.trace/1`:
    cargo run -p folio-perf -- analyze perf/results/<file>.json --out perf/results/<file>.report.json
    ```
 
+   The printed block looks like this:
+
+   ```text
+   clock    : perceived = draw + one 16.67 ms frame at 60.0 Hz
+   perceived: p50 22.10 ms, p95 39.80 ms, max 51.20 ms (budget p95 <= 40.00 ms: pass)
+   draw     : p50 5.43 ms, p95 23.13 ms, max 34.53 ms (budget p95 < 30.00 ms: pass)
+   dropped  : 0.11 % (899/900 frames painted, budget <= 1.00 %: pass)
+   gate     : PASS
+   ```
+
 6. Copy the printed block into the results table below and into the change or PR that cites it.
 
 A run is invalid, and must be repeated, when: the resolution or scaling is wrong, fewer than 2000
 samples were recorded, the analyzer rejects the trace, the machine was on battery, or another
-application was in the foreground. A run that fails the gate is still a valid run: report it.
+application was in the foreground. A run that fails a budget is still a valid run: report it.
 
 ## Results
 
 Real runs are added here as they are produced. Nothing is recorded yet: the Tauri 2 spike (F1.2 of
 `shell-latency-spike`) produces the first row.
 
-| Date | Shell | Machine | Resolution | p50 draw | p95 draw | Dropped | Gate | Trace |
-|---|---|---|---|---|---|---|---|---|
-| – | – | – | – | – | – | – | – | – |
+| Date | Shell | Machine | Resolution | p50 perceived | p95 perceived | p50 draw | p95 draw | Dropped | Gate | Trace |
+|---|---|---|---|---|---|---|---|---|---|---|
+| – | – | – | – | – | – | – | – | – | – | – |
 
 ## Synthetic traces
 
@@ -112,9 +151,12 @@ never a verdict, and exits `3`. Synthetic numbers must never appear in the resul
 
 ## Known limitations
 
-- No presentation feedback on WebKitGTK, hence the fixed one-frame offset for the presented value.
+- No presentation feedback in either webview, hence the fixed one-frame offset. The perceived value is
+  a floor, not an upper bound; a compositor stall longer than a frame shows up as dropped frames, not
+  as a higher percentile.
 - The probe's synthetic input excludes digitiser latency; it measures the shell and the paint path.
-- A 4K screen at 60 Hz gives about 16.7 ms per frame, so the draw budget under 30 ms leaves roughly
-  one frame of headroom. A run close to 30 ms is not comfortable, whatever the verdict says.
+- A 4K screen at 60 Hz gives about 16.7 ms per frame, so the 40 ms product budget leaves roughly 2.4
+  frames and the 30 ms draw budget leaves roughly 1.8 frames. A run close to either limit is not
+  comfortable, whatever the verdict says.
 - The probe draws with the 2D canvas API. The real ink surface may paint differently; F1.2 uses this
   probe as the shell baseline, and P2 re-measures the real surface with the same protocol.

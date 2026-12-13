@@ -12,14 +12,17 @@ const USAGE: &str = "\
 folio-perf - Folio pointer-to-paint measurements
 
 Usage:
-  folio-perf analyze <trace.json> [--json] [--out <report.json>] [--present]
-                                    [--max-p95 <ms>] [--max-dropped <percent>]
+  folio-perf analyze <trace.json> [--json] [--out <report.json>]
+                                    [--max-p95-perceived <ms>] [--max-p95-draw <ms>]
+                                    [--max-dropped <percent>]
   folio-perf synth [--out <trace.json>] [--p50 <ms>] [--p95 <ms>] [--dropped <percent>]
   folio-perf --help
 
-analyze reads a trace written by perf/probe.js, validates it, prints p50, p95,
-the dropped-frame percentage and the verdict against the constitution's gate.
---present gates the presented value (draw plus one refresh) instead of the draw value.
+analyze reads a trace written by perf/probe.js, validates it, prints the perceived
+and draw latencies plus the dropped-frame percentage, and applies both budgets of
+ADR 0003: perceived p95 at or under 40 ms (product) and draw p95 strictly under
+30 ms (internal). Both are mandatory. The limit flags only explore a trace; a
+result cited for the product must come from the default limits.
 synth writes a synthetic trace for tests; it is never a measurement.
 ";
 
@@ -87,7 +90,7 @@ fn analyze_command(args: &[String]) -> ExitCode {
 
     let (label, code) = match &analysis.verdict {
         Verdict::Pass => ("PASS".to_string(), 0u8),
-        Verdict::Fail { reasons } => (format!("FAIL ({})", reasons.join("; ")), 2u8),
+        Verdict::Fail { .. } => ("FAIL".to_string(), 2u8),
         Verdict::NotAMeasurement => ("n/a (synthetic trace, not a measurement)".to_string(), 3u8),
     };
 
@@ -104,7 +107,7 @@ fn analyze_command(args: &[String]) -> ExitCode {
         let text = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{text}");
     } else {
-        print_text(&trace, &analysis);
+        print_text(&trace, &analysis, &parsed.options);
         println!("gate     : {label}");
         if let Verdict::Fail { reasons } = &analysis.verdict {
             for reason in reasons {
@@ -142,18 +145,37 @@ fn build_report(
             "device_pixel_ratio": trace.display.device_pixel_ratio,
             "refresh_hz": trace.display.refresh_hz,
         },
+        "perceived": &analysis.perceived,
         "draw": &analysis.draw,
-        "presented": &analysis.presented,
         "dropped_percent": analysis.dropped_percent,
         "frames": {
             "painted": trace.frames.painted,
             "expected": trace.frames.expected,
         },
-        "gate_on_presented": parsed.options.gate_on_presented,
-        "gated_p95_ms": analysis.gated_p95_ms,
+        "budgets": {
+            "perceived": {
+                "statistic": "p95",
+                "comparison": "<=",
+                "limit_ms": parsed.options.max_p95_perceived_ms,
+                "value_ms": analysis.perceived.p95_ms,
+                "pass": analysis.perceived_pass(&parsed.options),
+            },
+            "draw": {
+                "statistic": "p95",
+                "comparison": "<",
+                "limit_ms": parsed.options.max_p95_draw_ms,
+                "value_ms": analysis.draw.p95_ms,
+                "pass": analysis.draw_pass(&parsed.options),
+            },
+            "dropped": {
+                "statistic": "percent",
+                "comparison": "<=",
+                "limit_percent": parsed.options.max_dropped_percent,
+                "value_percent": analysis.dropped_percent,
+                "pass": analysis.dropped_pass(&parsed.options),
+            },
+        },
         "gate": {
-            "max_p95_ms": parsed.options.max_p95_ms,
-            "max_dropped_percent": parsed.options.max_dropped_percent,
             "verdict": label,
             "exit_code": code,
         },
@@ -165,7 +187,7 @@ fn write_json(path: &Path, report: &serde_json::Value) -> std::io::Result<()> {
     std::fs::write(path, format!("{text}\n"))
 }
 
-fn print_text(trace: &Trace, analysis: &Analysis) {
+fn print_text(trace: &Trace, analysis: &Analysis, options: &Options) {
     println!(
         "trace    : {} (seed {}, {} samples)",
         trace.scenario.name, trace.scenario.seed, analysis.samples
@@ -182,29 +204,38 @@ fn print_text(trace: &Trace, analysis: &Analysis) {
         trace.display.device_pixel_ratio
     );
     println!(
-        "draw     : p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
-        analysis.draw.p50_ms, analysis.draw.p95_ms, analysis.draw.max_ms
-    );
-    println!(
-        "present  : p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms (one {:.1} Hz frame added)",
-        analysis.presented.p50_ms,
-        analysis.presented.p95_ms,
-        analysis.presented.max_ms,
+        "clock    : perceived = draw + one {:.2} ms frame at {:.1} Hz",
+        1000.0 / trace.display.refresh_hz,
         trace.display.refresh_hz
     );
     println!(
-        "gated    : p95 {:.2} ms ({})",
-        analysis.gated_p95_ms,
-        if analysis.gated_p95_ms == analysis.presented.p95_ms {
-            "presented"
-        } else {
-            "draw"
-        }
+        "perceived: p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms (budget p95 <= {:.2} ms: {})",
+        analysis.perceived.p50_ms,
+        analysis.perceived.p95_ms,
+        analysis.perceived.max_ms,
+        options.max_p95_perceived_ms,
+        outcome(analysis.perceived_pass(options))
     );
     println!(
-        "dropped  : {:.2} % ({}/{} frames painted)",
-        analysis.dropped_percent, trace.frames.painted, trace.frames.expected
+        "draw     : p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms (budget p95 < {:.2} ms: {})",
+        analysis.draw.p50_ms,
+        analysis.draw.p95_ms,
+        analysis.draw.max_ms,
+        options.max_p95_draw_ms,
+        outcome(analysis.draw_pass(options))
     );
+    println!(
+        "dropped  : {:.2} % ({}/{} frames painted, budget <= {:.2} %: {})",
+        analysis.dropped_percent,
+        trace.frames.painted,
+        trace.frames.expected,
+        options.max_dropped_percent,
+        outcome(analysis.dropped_pass(options))
+    );
+}
+
+fn outcome(pass: bool) -> &'static str {
+    if pass { "pass" } else { "FAIL" }
 }
 
 fn parse_analyze(args: &[String]) -> Result<AnalyzeArgs, String> {
@@ -218,13 +249,16 @@ fn parse_analyze(args: &[String]) -> Result<AnalyzeArgs, String> {
         let arg = args[index].as_str();
         match arg {
             "--json" => json = true,
-            "--present" => options.gate_on_presented = true,
             "--out" => {
                 out = Some(PathBuf::from(next_value(args, index, arg)?));
                 index += 1;
             }
-            "--max-p95" => {
-                options.max_p95_ms = parse_number(next_value(args, index, arg)?, arg)?;
+            "--max-p95-perceived" => {
+                options.max_p95_perceived_ms = parse_number(next_value(args, index, arg)?, arg)?;
+                index += 1;
+            }
+            "--max-p95-draw" => {
+                options.max_p95_draw_ms = parse_number(next_value(args, index, arg)?, arg)?;
                 index += 1;
             }
             "--max-dropped" => {

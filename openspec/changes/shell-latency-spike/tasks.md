@@ -14,6 +14,12 @@ Every task names the command that proves it. Run commands from the repository ro
   - Verify: `cargo run -p folio-perf -- synth --out /tmp/folio-synth.json && cargo nextest run -p folio-perf`
 - [x] 1.5 Document the analyzer and probe usage in `README.md` and `docs/perf.md`.
   - Verify: `grep -q "folio-perf" README.md && grep -q "perf/results" docs/perf.md`
+- [x] 1.6 Record the owner decision in `docs/adr/0003-latency-budgets.md` and amend `docs/constitution.md`: pointer-to-paint means perceived, product budget p95 at or under 40 ms, internal draw budget p95 strictly under 30 ms, both mandatory.
+  - Verify: `grep -q "Status: accepted" docs/adr/0003-latency-budgets.md && grep -q "at or under 40 ms" docs/constitution.md && grep -q "strictly under 30 ms" docs/constitution.md`
+- [x] 1.7 Gate the analyzer on both budgets, print both values with their limits, and remove the `--present` option.
+  - Verify: `cargo nextest run -p folio-perf && ! grep -q -- "--present" crates/folio-perf/src/main.rs docs/perf.md README.md`
+- [x] 1.8 Make expected behaviour explicit in the spec delta and `design.md`: perceived is the reference measurement, draw is the diagnostic and internal budget.
+  - Verify: `grep -q "Both latency budgets are mandatory" openspec/changes/shell-latency-spike/specs/latency-measurement/spec.md && grep -q "perceived" openspec/changes/shell-latency-spike/design.md`
 
 ## 2. Tauri 2 spike (F1.2, not implemented in this change)
 

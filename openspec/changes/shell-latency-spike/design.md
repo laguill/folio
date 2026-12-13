@@ -2,9 +2,10 @@
 
 ## Context
 
-The constitution fixes the gate (p95 < 30 ms, <= 1% dropped frames at 3840x2160 on a Lenovo X1 with
-Intel UHD), and ADR 0001 deferred the shell to a spike. The owner has since decided the shell is
-Tauri 2, so the spike now measures Tauri against the gate instead of comparing it with Electron.
+The constitution fixes two budgets (ADR 0003): perceived pointer-to-paint p95 at or under 40 ms, and
+draw p95 strictly under 30 ms, with at most 1% dropped frames at 3840x2160 on a Lenovo X1 with Intel
+UHD. ADR 0001 deferred the shell to a spike. The owner has since decided the shell is Tauri 2, so the
+spike now measures Tauri against those budgets instead of comparing it with Electron.
 
 Two constraints shape the toolchain:
 
@@ -50,15 +51,26 @@ has no browser install, so the numbers would be both off-target and untested.
 
 ### Pointer-to-paint definition
 
-Latency is `draw_us - input_us`, where `input_us` is when the sample becomes available to the app and
-`draw_us` is the timestamp of the animation frame whose callback draws that sample, that is the moment
-the frame is submitted to the compositor. The analyzer always prints the presented value (draw plus one
-refresh interval) and gates the draw value by default; `--present` gates the presented value instead.
+Pointer-to-paint is perceived: `draw_us - input_us` plus one refresh interval, where `input_us` is when
+the sample becomes available to the app and `draw_us` is the timestamp of the animation frame whose
+callback draws that sample. The draw value alone is the internal budget and a printed diagnostic.
 
-Rationale: WebKitGTK exposes no reliable presentation feedback, so inventing a precise presentation
-number would be dishonest. A mandatory extra frame at 60 Hz would also make a 30 ms gate unreachable
-even for a perfect app: the frame wait alone eats 16.7 ms. Gating submission and publishing the
-one-frame presentation cost separately keeps the number reproducible and the reading honest.
+Rationale: the user judges the stroke on the pixels, so the gate must sit there. The trace cannot
+observe presentation, so perceived is computed from submission plus one frame, the shortest time the
+compositor can display it; the number is a floor and the protocol says so. Keeping draw as a second,
+mandatory budget preserves the engineering signal: at 60 Hz it leaves one refresh of headroom inside
+the 40 ms product budget, so an app that spends its whole 30 ms cannot pass on presentation alone.
+
+Alternative rejected: gate submission and print presentation behind `--present`, as the first revision
+of this change did. It made the number the user feels optional and let a run pass at 25 ms draw while
+the pixels arrived at 41.7 ms.
+
+### Two budgets in one verdict
+
+Both budgets are always applied and always printed. `Options` carries the two limits plus the
+dropped-frame limit, and `Analysis` exposes one pass predicate per budget, so the CLI cannot report a
+verdict that silently ignores one of them. The limit flags only explore a trace; a cited result comes
+from the defaults.
 
 ### Percentiles
 
@@ -103,8 +115,9 @@ by F1.2, one JSON per run, named `<date>-<host>-<shell>.json`; it stays empty un
 
 ## Risks / Trade-offs
 
-- The fixed presentation offset can hide a real compositor stall of one frame. Mitigated by the
-  dropped-frame count, which is independent of the offset.
+- The fixed presentation offset is the product gate, so a compositor stall longer than a frame is
+  invisible in the percentile. Mitigated by the dropped-frame count, which is independent of the
+  offset, and by the mandatory 30 ms draw budget.
 - A synthetic pointer stream excludes device and digitiser latency. The protocol states this, and the
   spike records the same way on both shells so the comparison stays fair.
 - Device pixel ratio other than 1 (desktop scaling) changes the pixel count actually painted; the

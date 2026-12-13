@@ -3,7 +3,8 @@
 ## Purpose
 
 Produces pointer-to-paint measurements that are comparable between runs and machines, and turns
-them into an explicit pass or fail against the latency gate written in the constitution.
+them into an explicit pass or fail against the two latency budgets written in the constitution
+(ADR 0003): perceived p95 at or under 40 ms, and draw p95 strictly under 30 ms.
 
 ## ADDED Requirements
 
@@ -25,14 +26,20 @@ runs can be compared later.
 
 ### Requirement: Latency sampling and accounting are defined once
 
-The measurement SHALL define pointer-to-paint as the input timestamp to the animation frame that
-draws the sample, SHALL report the presented value as that latency plus one refresh interval, and
-SHALL report p50, p95 and the dropped-frame percentage.
+The measurement SHALL define pointer-to-paint as perceived: the input timestamp to the pixels displayed
+on screen. It SHALL report the perceived latency as the draw latency plus one refresh interval at the
+recorded refresh rate, SHALL report the draw latency separately as a diagnostic and as the internal
+budget, and SHALL report p50, p95 and the dropped-frame percentage for both.
 
 #### Scenario: Statistics use nearest-rank percentiles
 
 - **WHEN** the analyzer summarizes a set of latencies
 - **THEN** p50 and p95 are the nearest-rank values of the sorted set, and the report states the method
+
+#### Scenario: Perceived is derived from draw and the refresh rate
+
+- **WHEN** a trace records a refresh rate and per-sample draw timestamps
+- **THEN** the perceived value of each sample is its draw latency plus `1000 / refresh_hz` milliseconds, and the printed report states the applied offset
 
 #### Scenario: Dropped frames come from frame counters
 
@@ -59,25 +66,31 @@ first failing condition, instead of reporting statistics that look comparable bu
 - **WHEN** a sample is drawn before its input timestamp
 - **THEN** the analyzer exits with a failure status and names the sample index
 
-### Requirement: The gate verdict is explicit
+### Requirement: Both latency budgets are mandatory
 
-The analyzer SHALL compare the measurement with the latency gate and SHALL state pass or fail with
-the observed values, and a synthetic trace SHALL never be reported as a measurement.
+The analyzer SHALL apply the product budget (perceived p95 at or under 40 ms) and the internal budget
+(draw p95 strictly under 30 ms) to every measured run, alongside the dropped-frame limit, and SHALL
+provide no option that disables either budget or substitutes one for the other.
 
 #### Scenario: Passing run
 
-- **WHEN** a valid trace has a gated p95 below 30 ms and at most 1% dropped frames
+- **WHEN** a valid trace has a perceived p95 at or under 40 ms, a draw p95 strictly under 30 ms, and at most 1% dropped frames
 - **THEN** the analyzer reports the run as passing and exits with a success status
 
-#### Scenario: Failing run
+#### Scenario: Product budget missed
 
-- **WHEN** a valid trace has a gated p95 of 30 ms or more, or more than 1% dropped frames
-- **THEN** the analyzer reports the run as failing, names the violated threshold, and exits with a failure status
+- **WHEN** a valid trace has a perceived p95 above 40 ms
+- **THEN** the analyzer reports the run as failing, names the perceived product budget, and exits with a failure status
 
-#### Scenario: The gated value is stated
+#### Scenario: Internal budget missed
+
+- **WHEN** a valid trace has a draw p95 of 30 ms or more
+- **THEN** the analyzer reports the run as failing, names the draw internal budget, and exits with a failure status
+
+#### Scenario: Both values are stated
 
 - **WHEN** the analyzer prints a verdict
-- **THEN** it states which p95 was gated, the draw value or the presented value
+- **THEN** it states the perceived p95, the draw p95, the dropped-frame percentage, the limit applied to each, and whether each budget passed
 
 #### Scenario: Synthetic trace is not a measurement
 

@@ -12,10 +12,11 @@ since decided the shell is Tauri 2, on structural grounds rather than on a bench
 - The webview is the system one: WebKitGTK on Linux, WebView2 on Windows. That keeps the installed
   size and the licence surface (MIT/Apache-2.0) small, with no bundled browser runtime.
 
-The remaining question is not which shell, but whether Tauri 2 can hold the constitution's canvas gate:
-pointer-to-paint p95 under 30 ms at 3840x2160 with at most 1% dropped frames. WebKitGTK is the risk:
-it composites in a separate process, has a history of slow 4K software paths, and its paint timing is
-not observable from JavaScript.
+The remaining question is not which shell, but whether Tauri 2 can hold the canvas latency gate. At the
+time of this ADR the constitution stated pointer-to-paint p95 under 30 ms at 3840x2160 with at most 1%
+dropped frames; ADR 0003 split that into a perceived product budget of 40 ms and an internal draw
+budget of 30 ms. WebKitGTK is the risk: it composites in a separate process, has a history of slow 4K
+software paths, and its paint timing is not observable from JavaScript.
 
 ## Decision
 
@@ -55,9 +56,9 @@ product promise fails regardless of the rest of the stack. Mitigations, in order
 
 ## Reopening condition
 
-This decision is **reopened** if the F1.2 spike misses the gate: presented or draw p95 `>= 30 ms`, or
-more than 1% dropped frames, at 3840x2160 on the reference X1, measured with `docs/perf.md` and
-committed under `perf/results/`.
+This decision is **reopened** if the F1.2 spike misses either latency budget of ADR 0003: perceived
+pointer-to-paint p95 above 40 ms, draw p95 of 30 ms or more, or more than 1% dropped frames, at
+3840x2160 on the reference X1, measured with `docs/perf.md` and committed under `perf/results/`.
 
 Reopening means: keep the core, run the same protocol on the alternative host, and record the outcome
 in a new ADR. It does not mean tuning the gate, changing the scenario, or reporting a synthetic or
