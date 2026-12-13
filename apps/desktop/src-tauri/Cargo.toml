@@ -16,3 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 folio-core = { path = "../../../crates/folio-core" }
 tauri = { version = "2", features = [] }
+
+# WebKitGTK drops stylus pressure, so the Linux shell reads evdev directly.
+[target.'cfg(target_os = "linux")'.dependencies]
+folio-pen = { path = "../../../crates/folio-pen" }

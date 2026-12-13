@@ -1,7 +1,11 @@
-import { newPage, type Page, type Point, type Stroke } from "./folio";
+import { newPage, onPenSample, type Page, type PenSample, type Point, type Stroke } from "./folio";
 
 const INK = "#1b1725";
 const PEN_WIDTH = 1.5;
+/** A sample older than this is not trusted: the pointer values take over. */
+const PEN_FRESH_MS = 50;
+/** `Point::tilt_x` is in degrees, and the device range covers plus or minus a right angle. */
+const TILT_DEGREES = 90;
 
 /**
  * Imperative ink surface. Owns the canvas, the committed strokes and the stroke
@@ -13,6 +17,9 @@ export class Paper {
   private page: Page;
   private live: Point[] | null = null;
   private observer: ResizeObserver;
+  private pen: { sample: PenSample; received: number } | null = null;
+  private unlisten: (() => void) | null = null;
+  private destroyed = false;
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
@@ -26,10 +33,21 @@ export class Paper {
     canvas.addEventListener("pointermove", this.move);
     canvas.addEventListener("pointerup", this.up);
     canvas.addEventListener("pointercancel", this.up);
+    void onPenSample((sample) => {
+      this.pen = { sample, received: performance.now() };
+    })
+      .then((unlisten) => {
+        if (this.destroyed) unlisten();
+        else this.unlisten = unlisten;
+      })
+      .catch(() => {});
     this.fit();
   }
 
   destroy(): void {
+    this.destroyed = true;
+    this.unlisten?.();
+    this.unlisten = null;
     this.observer.disconnect();
     this.canvas.removeEventListener("pointerdown", this.down);
     this.canvas.removeEventListener("pointermove", this.move);
@@ -81,12 +99,15 @@ export class Paper {
 
   private sample(event: PointerEvent): Point {
     const rect = this.canvas.getBoundingClientRect();
+    const fresh =
+      this.pen && performance.now() - this.pen.received < PEN_FRESH_MS ? this.pen.sample : null;
+    const pen = event.pointerType === "pen" ? fresh : null;
     return {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
-      pressure: event.pointerType === "pen" ? event.pressure : 0.5,
-      tilt_x: event.tiltX ?? 0,
-      tilt_y: event.tiltY ?? 0,
+      pressure: event.pointerType === "pen" ? (pen?.pressure ?? event.pressure) : 0.5,
+      tilt_x: pen ? pen.tilt_x * TILT_DEGREES : (event.tiltX ?? 0),
+      tilt_y: pen ? pen.tilt_y * TILT_DEGREES : (event.tiltY ?? 0),
       time_us: Math.round(event.timeStamp * 1000),
     };
   }
