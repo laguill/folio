@@ -49,7 +49,7 @@ A stroke is `{ "points": [...] }`: an ordered set of samples, split on pen-up. A
 | `pressure` | number | Normalized pressure in `[0, 1]`. Devices without pressure report `0.5`. |
 | `tilt_x` | number | Tilt in degrees from the vertical. `0` when the device reports none. |
 | `tilt_y` | number | Tilt in degrees from the vertical. `0` when the device reports none. |
-| `time_us` | integer | Sample time in whole microseconds. Non-decreasing across the whole page, including between two strokes. |
+| `time_us` | integer | Sample time in whole microseconds. Between 0 and 2^53 - 1, so a JavaScript reader keeps it exact. Non-decreasing across the whole page, including between two strokes. |
 
 Coordinates are not scaled, snapped or rounded on save or load: 100% zoom means one CSS pixel in the
 file is one CSS pixel on screen. `time_us` uses the device clock, so its origin is arbitrary; only the
