@@ -4,6 +4,7 @@ language: fr
 
 reviews:
   profile: assertive
+  review_details: true
   request_changes_workflow: false
   high_level_summary: true
   high_level_summary_in_walkthrough: true
@@ -33,3 +34,9 @@ reviews:
 
 chat:
   auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    filePatterns:
+      - files: "docs/constitution.md"
+        applyTo: "**"
