@@ -57,3 +57,27 @@ export function liveLine(points: Point[]): string {
     `tilt=${latest.tilt_x.toFixed(1)},${latest.tilt_y.toFixed(1)}`,
   ].join(" ");
 }
+
+/** Nearest-rank percentile of an unsorted sample, in the unit it was given in. */
+export function percentile(values: number[], fraction: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((left, right) => left - right);
+  const rank = Math.ceil(fraction * sorted.length) - 1;
+  return sorted[Math.min(sorted.length - 1, Math.max(0, rank))];
+}
+
+/**
+ * App-side latency for one stroke: the wait from each pointer event to the frame that presents
+ * it. This is not a pixel measurement; see `docs/perf.md` for what it excludes.
+ */
+export function latencyLine(values: number[]): string {
+  if (values.length === 0) return "latency n=0";
+  const p95 = percentile(values, 0.95);
+  return [
+    "latency",
+    `n=${values.length}`,
+    `p50=${percentile(values, 0.5).toFixed(1)}`,
+    `p95=${p95.toFixed(1)}`,
+    `max=${percentile(values, 1).toFixed(1)}`,
+  ].join(" ");
+}

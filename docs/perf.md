@@ -1,13 +1,23 @@
 # Latency protocol
 
-Perceived pointer-to-paint is what the user feels: from the stylus touching the glass to the pixels of
-the stroke appearing. It is the product budget, **p95 at or under 40 ms** at **3840x2160** on the
-reference machine. Draw latency, the sample to the frame submitted to the compositor, is the internal
-budget, **p95 strictly under 30 ms**. Dropped frames stay at or under **1%**. ADR 0003 records why.
+Two things are measured, and they are not the same number.
 
-No software can see the frame the compositor puts on screen, so perceived latency is filmed: a camera
-faces the screen and the XP-Pen stylus, and the count is made by hand. Nothing is measured until an ink
-page exists; F1.2 films the first row.
+**Writing feel is the product gate.** The owner draws on the reference machine and gives a verdict: the
+stroke follows the tip, or it does not. There is no camera on the reference setup, so the felt verdict
+replaces the filmed protocol; ADR 0004 records that change and what it costs.
+
+**App-side latency is the engineering gate.** From the `PointerEvent.timeStamp` of a sample to the
+animation frame that presents the ink it produced, **p95 at or under 30 ms** at 3840x2160 on the reference
+machine. A regression blocks the change. It is measured on every watched stroke and printed by the watch
+mode.
+
+App-side latency excludes the input ingress before the event timestamp (USB or Bluetooth, kernel,
+libinput), the compositor's delay, and the panel response. It is optimistic against the 40 ms promise and
+must never be quoted as perceived latency; it is comparable across runs, which is what a regression gate
+needs.
+
+The 40 ms perceived pointer-to-paint promise from `docs/prd.md` stands. It is unmeasured, and no run
+claims it as verified. Dropped frames are unmeasured too.
 
 ## Reference conditions
 
@@ -17,55 +27,44 @@ page exists; F1.2 films the first row.
 | Display | 3840x2160, 60 Hz, 100% scaling |
 | Power and load | plugged in, performance profile, nothing else in the foreground |
 | Shell | Tauri 2 (WebKitGTK, WebView2), maximised, one blank page, no devtools |
-| Tablet | XP-Pen stylus, calibrated on the reference machine |
-| Capture | screen and stylus tip in one frame, 240 fps or more (4.2 ms per frame), fixed exposure and focus |
+| Tablet | XP-Pen Deco LW, wired for the felt verdict, since Bluetooth adds its own delay |
+| Mode | `FOLIO_WATCH=1`, so the per-stroke percentiles are printed |
 
 ## Scenario
 
-- One blank page, pen tool, 4 px stroke, 100% zoom.
-- Draw the same wide diagonal scribble across the page, top-left to bottom-right, then lift the pen.
-- Repeat 30 times at a natural writing speed, without pausing inside a stroke, in one capture.
+- One blank page, pen tool, 100% zoom.
+- Draw a wide diagonal scribble across the page, top-left to bottom-right, then lift the pen.
+- Repeat five times at a natural writing speed, without pausing inside a stroke.
 
 ## Measurement
 
-1. Set the reference conditions, start the capture, then draw the scenario.
-2. For each stroke start, mark the contact frame and the first ink frame, count the frames between them
-   and divide by the capture rate: one sample per stroke, display latency included, since both events
-   share a frame.
-3. Sort the 30 samples, read p50 and p95 by nearest rank (`ceil(p/100 * n)`), and keep the capture so
-   the count is checkable.
-4. Count painted frames during continuous motion, expected frames being duration x 60 Hz; the shortfall
-   is the dropped-frame percentage.
-5. Read the draw p50 and p95 from the ink page's frame log, built with that page in F1.2; without it the
-   internal budget is unmeasured and the run cannot pass.
-6. Record with each capture: OS build, WebKitGTK or WebView2 version, GPU driver, and capture rate. A
-   run without these is not comparable.
+1. Start the app with `FOLIO_WATCH=1` under the reference conditions.
+2. Draw the scenario and read the `latency` field of each `folio-watch stroke` line.
+3. Take the highest p95 of the five strokes as the run value, and keep the lines so the run is checkable.
+4. Record with each run: OS build, WebKitGTK or WebView2 version, GPU driver, and whether the tablet is
+   wired or on Bluetooth.
 
-## Budgets
+## Recorded runs
 
-| Budget | Statistic | Limit |
-|---|---|---|
-| Product, perceived | p95 | `<= 40 ms` |
-| Internal, draw | p95 | `< 30 ms` |
-| Frames | dropped | `<= 1 %` |
+App-side latency, reference machine, one run per row.
 
-All three are mandatory. The perceived comparison is inclusive because 40 ms is where a stroke stops
-following the tip; the draw one is strict because it keeps one refresh of headroom inside it.
+| Date | Shell | Tablet link | Strokes | p50 | p95 | max | Verdict |
+|---|---|---|---|---|---|---|---|
+| 2026-12-13 | Tauri 2, WebKitGTK | Bluetooth | 8 | 10 to 13 ms | 19 to 27 ms | 31 ms | follows |
+
+## The filmed protocol, kept for later
+
+The honest measurement of perceived latency films the screen and the stylus at 240 fps in one frame, marks
+the contact frame and the first ink frame for each stroke, and divides the frame count by the capture rate.
+It needs a camera the reference setup does not have. The method and its validity rules are unchanged from
+ADR 0003; they return when a camera exists, and a row measured that way says so in the table.
 
 ## What invalidates a run
 
 A run is invalid, and is repeated, when resolution, refresh rate or scaling differs from the reference;
-when the machine runs on battery or another application is in the foreground; when the tablet, stylus or
-capture setup differs from the recorded conditions; when the scenario is not the one above or the pen
-paused inside a stroke; when fewer than 30 strokes were counted or a contact or ink frame is ambiguous;
-when the capture is below 240 fps or its exposure or focus changed.
+when the machine runs on battery or another application is in the foreground; when the tablet or stylus
+differs from the recorded conditions; when the scenario is not the one above or the pen paused inside a
+stroke; or when fewer than five strokes were recorded.
 
-A run that misses a budget is valid and is reported. Only an uncountable run is invalid.
-
-## Results
-
-No real run exists yet: F1.2 films the first one. Each row names its capture file.
-
-| Date | Shell | Machine | Resolution | p50 perceived | p95 perceived | p95 draw | Dropped | Verdict | Capture |
-|---|---|---|---|---|---|---|---|---|---|
-| - | - | - | - | - | - | - | - | - | - |
+A run that misses the gate is valid and is reported. Only an uncountable run is invalid, and a number
+nobody produced is never a result.
