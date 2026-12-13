@@ -1,13 +1,24 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
+vi.mock("./paper", () => ({
+  Paper: class {
+    toPage() {
+      return {};
+    }
+    setPage() {}
+    destroy() {}
+  },
+}));
+
 describe("App", () => {
-  it("renders the walking skeleton", () => {
+  it("shows the ink page and keeps persistence behind the desktop shell", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Handwriting that lands in your vault.",
+    expect(screen.getByLabelText("Ink page")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Saving and reopening need the desktop app.",
     );
-    expect(screen.getByText("Rust, folio-core")).toBeInTheDocument();
   });
 });

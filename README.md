@@ -2,7 +2,9 @@
 
 Handwriting notebook for Linux and Windows, local-first, with OCR into plain Markdown.
 
-Status: walking skeleton. The canvas, pressure pipeline and OCR arrive through OpenSpec changes.
+Status: the v1 loop is implemented. One page, stylus ink with pressure and tilt, saved as a plain
+versioned JSON file and reopened identical. OCR, multiple pages and sync arrive through later OpenSpec
+changes.
 
 ## Stack
 
@@ -13,18 +15,19 @@ Status: walking skeleton. The canvas, pressure pipeline and OCR arrive through O
 
 The desktop shell is Tauri 2, with WebKitGTK on Linux and WebView2 on Windows; the two latency budgets
 and the reopening condition are in `docs/adr/0003-latency-budgets.md` and
-`docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack and `docs/perf.md` for the
-latency protocol.
+`docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack, `docs/perf.md` for the
+latency protocol and `docs/format.md` for the page file.
 
 ## Commands
 
 ```bash
 pnpm install
-pnpm dev          # frontend
-pnpm test         # Vitest
-pnpm lint         # Biome
-cargo test        # Rust core
-cargo nextest run # if installed
+pnpm dev                                                     # frontend
+cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml  # desktop app, with pnpm dev running
+pnpm test                                                    # Vitest
+pnpm lint                                                    # Biome
+cargo test                                                   # Rust core
+cargo nextest run                                            # if installed
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
 ```

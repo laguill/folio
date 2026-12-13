@@ -5,6 +5,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+apps/desktop/src-tauri/gen/
 *.log
 .env
 .env.*

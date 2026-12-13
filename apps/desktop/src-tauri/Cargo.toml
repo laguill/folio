@@ -1,0 +1,18 @@
+[package]
+name = "folio-app"
+version = "0.1.0"
+description = "Folio desktop shell: one ink page saved as a versioned JSON file."
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.85"
+
+# Separate from the root workspace: Tauri needs WebKitGTK and GTK on Linux, and
+# the core gate must stay installable on any runner.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+folio-core = { path = "../../../crates/folio-core" }
+tauri = { version = "2", features = [] }

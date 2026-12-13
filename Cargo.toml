@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/folio-core", "crates/folio-cli"]
+# The Tauri app needs WebKitGTK and GTK; keep it out of the workspace so the
+# Rust gate stays installable on any runner. CI builds it in its own job.
+exclude = ["apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
