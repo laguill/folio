@@ -38,6 +38,8 @@ page exists; F1.2 films the first row.
    is the dropped-frame percentage.
 5. Read the draw p50 and p95 from the ink page's frame log, built with that page in F1.2; without it the
    internal budget is unmeasured and the run cannot pass.
+6. Record with each capture: OS build, WebKitGTK or WebView2 version, GPU driver, and capture rate. A
+   run without these is not comparable.
 
 ## Budgets
 
