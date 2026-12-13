@@ -1,14 +1,32 @@
 # Page format, version 1
 
-A Folio page is one plain-text JSON file, `.folio.json`, containing one page. It stays readable
-without Folio: any text editor and any JSON parser can open it. The Rust core owns the shape in
-`crates/folio-core/src/lib.rs`; this document is the contract for that code and for external tools.
+A Folio page is one `.folio` file: a gzip stream whose payload is a single UTF-8 JSON document.
+The envelope keeps pages small on disk and on the wire, the way Rnote, Xournal++ and VectorCraft store
+their documents. The payload stays inspectable without Folio: `gunzip -c` returns readable JSON, and
+any JSON parser can open it. The Rust core owns the shape in `crates/folio-core/src/lib.rs`; this
+document is the contract for that code and for external tools.
 
 ## Encoding
 
-- UTF-8, LF line endings, pretty-printed JSON with two-space indentation.
+- The file is a gzip stream (RFC 1952). A reader must see the two magic bytes `1f 8b`.
+- The gzip payload is one UTF-8 JSON document, pretty-printed with two-space indentation.
 - One page per file. No index, no database, no sidecar file.
 - Floating-point values are written in the shortest form that round-trips the `f32` exactly.
+- The writer is deterministic within a build: the same page encodes to the same bytes with the same
+  compressor version.
+
+## Inspecting a file
+
+```bash
+file page.folio                        # gzip compressed data
+gzip -t page.folio                     # integrity check, no output when valid
+gunzip -c page.folio                   # the JSON payload
+gunzip -c page.folio | jq .            # the JSON payload, formatted by jq
+```
+
+`gunzip -c page.folio > page.json` extracts the payload for a diff or a bug report. Do not edit the
+extracted JSON and re-compress it by hand: a writer that skips validation can store a page Folio
+refuses to reopen.
 
 ## Top level
 
@@ -31,13 +49,16 @@ A stroke is `{ "points": [...] }`: an ordered set of samples, split on pen-up. A
 | `pressure` | number | Normalized pressure in `[0, 1]`. Devices without pressure report `0.5`. |
 | `tilt_x` | number | Tilt in degrees from the vertical. `0` when the device reports none. |
 | `tilt_y` | number | Tilt in degrees from the vertical. `0` when the device reports none. |
-| `time_us` | integer | Sample time in whole microseconds, non-decreasing within a page. |
+| `time_us` | integer | Sample time in whole microseconds. Non-decreasing across the whole page, including between two strokes. |
 
 Coordinates are not scaled, snapped or rounded on save or load: 100% zoom means one CSS pixel in the
 file is one CSS pixel on screen. `time_us` uses the device clock, so its origin is arbitrary; only the
-differences between samples are meaningful.
+differences between samples are meaningful. Two consecutive strokes may share a timestamp, but a page
+whose timestamps go backwards is refused: the stroke order and each sample order must survive a reload.
 
 ## Complete example
+
+`gunzip -c page.folio` prints:
 
 ```json
 {
@@ -61,15 +82,21 @@ differences between samples are meaningful.
 }
 ```
 
+The file itself starts with the gzip magic bytes, not with `{`. Its size depends on the content and on
+the compressor version, so a byte-for-byte comparison is only meaningful between files written by the
+same build.
+
 ## Reader rules
 
 A reader MUST:
 
-1. parse the header first and refuse an unknown `format` or `version` with a clear error;
-2. refuse malformed JSON, a missing required field, a non-finite coordinate, or a pressure outside
-   `[0, 1]`;
-3. ignore fields it does not know, so an additive field does not break older readers;
-4. never overwrite a file it could not read.
+1. refuse a file that is not a valid gzip stream, before attempting to read JSON;
+2. decompress the payload, then parse the header first and refuse an unknown `format` or `version` with
+   a clear error;
+3. refuse malformed JSON, a missing required field, a non-finite coordinate, a pressure outside
+   `[0, 1]`, or a `time_us` that decreases anywhere in the page, including between two strokes;
+4. ignore fields it does not know, so an additive field does not break older readers;
+5. never overwrite a file it could not read.
 
 A refused file is left untouched. Folio does not repair, migrate or partially load it.
 
@@ -84,3 +111,7 @@ A refused file is left untouched. Folio does not repair, migrate or partially lo
   only write the version their code implements.
 - The number in `format` and the integer `version` always move together, so a human can see at a glance
   which contract the file follows.
+- **The gzip envelope is stable.** It carries exactly one JSON document; it does not encode a page
+  count, a layer list or an offset table. A later multi-page document can keep the same envelope and
+  change the JSON root, with a new `format` and `version`, so existing `.folio` files stay readable by
+  the build that wrote them.
