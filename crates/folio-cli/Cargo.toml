@@ -7,3 +7,5 @@ rust-version.workspace = true
 
 [dependencies]
 folio-core = { version = "0.1.0", path = "../folio-core" }
+# Already in the workspace for the core; no new download, used for `--json`.
+serde_json.workspace = true

@@ -30,6 +30,14 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo nextest run --workspace --profile ci
+      - name: CLI round trip
+        shell: bash
+        run: |
+          cargo run -q -p folio-cli -- synth --out page.folio
+          cargo run -q -p folio-cli -- inspect page.folio
+          cargo run -q -p folio-cli -- render page.folio --out page.svg
+          test -s page.svg
+          grep -q '<path' page.svg
       - name: Licenses and sources
         run: cargo deny check
 

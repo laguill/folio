@@ -16,6 +16,10 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
 
+mod render;
+
+pub use render::{Stats, render_svg, stats};
+
 /// Value of [`Page::format`] for every page this build writes.
 pub const PAGE_FORMAT: &str = "folio.page/1";
 
