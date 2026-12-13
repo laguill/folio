@@ -2,97 +2,76 @@
 
 ## Purpose
 
-Produces pointer-to-paint measurements that are comparable between runs and machines, and turns
-them into an explicit pass or fail against the two latency budgets written in the constitution
-(ADR 0003): perceived p95 at or under 40 ms, and draw p95 strictly under 30 ms.
+Defines how Folio measures perceived pointer-to-paint so that two runs are comparable, and applies the
+budgets of the constitution (ADR 0003): perceived p95 at or under 40 ms, draw p95 strictly under 30 ms,
+at most 1% dropped frames.
 
 ## ADDED Requirements
 
-### Requirement: Runs follow a fixed, recorded scenario
+### Requirement: A run uses the reference conditions
 
-A measurement run SHALL use the scenario fixed by the project: a deterministic input stream at
-3840x2160, and it SHALL record the host, display and scenario parameters in the trace so that two
-runs can be compared later.
+A measurement run SHALL use the reference machine, display mode, power profile and capture setup fixed in
+`docs/perf.md`, and SHALL record those conditions with the result.
 
-#### Scenario: Trace carries its conditions
+#### Scenario: Conditions are recorded
 
-- **WHEN** a recorder finishes a run
-- **THEN** the trace contains the operating system, machine, CPU, shell, app version, display size, device pixel ratio, refresh rate, scenario seed and sample count
+- **WHEN** a run is reported
+- **THEN** the result states the machine, resolution, refresh rate, scaling, power profile, shell and capture rate
 
-#### Scenario: Scenario is deterministic
+#### Scenario: Wrong display is invalid
 
-- **WHEN** two runs use the same seed and sample count
-- **THEN** both input sequences are identical point for point
+- **WHEN** the resolution, refresh rate or scaling differs from the reference
+- **THEN** the run is invalid and is repeated
 
-### Requirement: Latency sampling and accounting are defined once
+### Requirement: The scenario is fixed and filmed
 
-The measurement SHALL define pointer-to-paint as perceived: the input timestamp to the pixels displayed
-on screen. It SHALL report the perceived latency as the draw latency plus one refresh interval at the
-recorded refresh rate, SHALL report the draw latency separately as a diagnostic and as the internal
-budget, and SHALL report p50, p95 and the dropped-frame percentage for both.
+A run SHALL use the fixed drawing scenario: one blank page, a 4 px pen, 30 diagonal scribbles, drawn with
+the XP-Pen stylus and captured with the screen and the tip in one frame at 240 fps or more.
 
-#### Scenario: Statistics use nearest-rank percentiles
+#### Scenario: Scenario is reproducible
 
-- **WHEN** the analyzer summarizes a set of latencies
-- **THEN** p50 and p95 are the nearest-rank values of the sorted set, and the report states the method
+- **WHEN** two runs follow the scenario
+- **THEN** both use the same page, tool, stroke and stroke count, at a natural writing speed
 
-#### Scenario: Perceived is derived from draw and the refresh rate
+#### Scenario: Uncountable capture is invalid
 
-- **WHEN** a trace records a refresh rate and per-sample draw timestamps
-- **THEN** the perceived value of each sample is its draw latency plus `1000 / refresh_hz` milliseconds, and the printed report states the applied offset
+- **WHEN** the contact frame or the first ink frame is ambiguous on a stroke
+- **THEN** the run is invalid and is repeated
 
-#### Scenario: Dropped frames come from frame counters
+### Requirement: Perceived latency is counted in captured frames
 
-- **WHEN** a trace carries the number of painted frames and the number of expected frames
-- **THEN** the dropped-frame percentage is `100 * (expected - painted) / expected`
+Perceived pointer-to-paint SHALL be the time from the stylus contacting the glass to the first captured
+frame showing ink, counted in frames and divided by the capture rate.
 
-### Requirement: A trace is rejected when it cannot be compared
+#### Scenario: Contact to ink
 
-The analyzer SHALL reject a trace that does not match the scenario conditions, and SHALL name the
-first failing condition, instead of reporting statistics that look comparable but are not.
+- **WHEN** a stroke is counted
+- **THEN** its latency is the number of frames between contact and first ink divided by the capture rate,
+  including display latency because both events share one frame
 
-#### Scenario: Wrong resolution is rejected
+#### Scenario: Nearest-rank percentiles
 
-- **WHEN** a trace records a display other than 3840x2160
-- **THEN** the analyzer exits with a failure status and reports the resolution mismatch
+- **WHEN** the samples of a run are summarized
+- **THEN** p50 and p95 are the nearest-rank values of the sorted samples, and the report states the method
+  and the sample count
 
-#### Scenario: Too few samples are rejected
+### Requirement: Both budgets are mandatory
 
-- **WHEN** a trace holds fewer samples than the protocol minimum
-- **THEN** the analyzer exits with a failure status and reports the sample count
-
-#### Scenario: Impossible timings are rejected
-
-- **WHEN** a sample is drawn before its input timestamp
-- **THEN** the analyzer exits with a failure status and names the sample index
-
-### Requirement: Both latency budgets are mandatory
-
-The analyzer SHALL apply the product budget (perceived p95 at or under 40 ms) and the internal budget
-(draw p95 strictly under 30 ms) to every measured run, alongside the dropped-frame limit, and SHALL
-provide no option that disables either budget or substitutes one for the other.
+A run SHALL be judged against the perceived budget (p95 at or under 40 ms), the draw budget (p95 strictly
+under 30 ms, read from the ink page frame log) and the dropped-frame limit (at most 1%).
 
 #### Scenario: Passing run
 
-- **WHEN** a valid trace has a perceived p95 at or under 40 ms, a draw p95 strictly under 30 ms, and at most 1% dropped frames
-- **THEN** the analyzer reports the run as passing and exits with a success status
+- **WHEN** a valid run meets all three limits
+- **THEN** the run passes and both percentiles appear in the results table
 
-#### Scenario: Product budget missed
+#### Scenario: Any limit missed fails the run
 
-- **WHEN** a valid trace has a perceived p95 above 40 ms
-- **THEN** the analyzer reports the run as failing, names the perceived product budget, and exits with a failure status
+- **WHEN** perceived p95 is above 40 ms, or draw p95 is 30 ms or more, or more than 1% of frames were
+  dropped, or the draw log is missing
+- **THEN** the run fails and names the limit it missed
 
-#### Scenario: Internal budget missed
+#### Scenario: A failed budget is still a result
 
-- **WHEN** a valid trace has a draw p95 of 30 ms or more
-- **THEN** the analyzer reports the run as failing, names the draw internal budget, and exits with a failure status
-
-#### Scenario: Both values are stated
-
-- **WHEN** the analyzer prints a verdict
-- **THEN** it states the perceived p95, the draw p95, the dropped-frame percentage, the limit applied to each, and whether each budget passed
-
-#### Scenario: Synthetic trace is not a measurement
-
-- **WHEN** the analyzed trace is marked as synthetic
-- **THEN** the analyzer prints the statistics, refuses to issue a gate verdict, and says the trace is not a measurement
+- **WHEN** a valid run misses a budget
+- **THEN** the run is reported rather than discarded, and only an uncountable run is invalid

@@ -5,9 +5,9 @@ reopening condition of ADR 0002.
 
 ## Context
 
-The shell-latency spike (PR #3) defined pointer-to-paint as the input timestamp to the animation frame
-submitted to the compositor, and gated that draw value at p95 < 30 ms. Presentation was printed as a
-diagnostic one refresh interval later, behind an optional `--present` flag.
+An earlier revision of the shell-latency spike defined pointer-to-paint as the animation frame submitted
+to the compositor, and gated that draw value at p95 < 30 ms. Presentation was printed as a diagnostic one
+refresh interval later, behind an optional `--present` flag.
 
 That convention gates the wrong number. Folio's promise is writing feel, and a stroke is judged by what
 the user sees, not by what the app hands to the compositor. Gating submission lets a run pass at 25 ms
@@ -20,7 +20,7 @@ also kept, because it is the engineering gate that keeps the webview accountable
 
 ## Decision
 
-Two budgets, both printed on every run, both mandatory:
+Two budgets, both recorded on every run, both mandatory:
 
 | Budget | Statistic | Limit | Kind |
 |---|---|---|---|
@@ -28,22 +28,21 @@ Two budgets, both printed on every run, both mandatory:
 | Internal, draw | p95 | `< 30 ms` | engineering gate and diagnostic |
 
 One run passes only when both hold, and when dropped frames stay at or under 1%. A failure on either
-budget fails the run. The `--present` option is removed: there is no reading of the protocol where the
-presented value is optional.
+budget fails the run. No option may hide the perceived value: it is the product gate, not a diagnostic.
 
 ### What perceived means
 
-Perceived pointer-to-paint is the time from the input sample becoming available to the app to the pixels
-displayed on screen: `draw_us - input_us` plus one refresh interval at the measured refresh rate.
+Perceived pointer-to-paint is the time from the stylus touching the glass to the pixels of the stroke
+appearing on screen.
 
-The trace records submission, not presentation. Neither WebKitGTK nor WebView2 exposes reliable
-per-frame presentation feedback, so the perceived value is computed as draw plus one frame, the
-shortest time the compositor can display a submitted frame. It is therefore a floor: a run can feel
-slower than its printed number if the compositor stalls. The dropped-frame percentage covers frames
-that never ran, and the internal draw budget keeps one refresh of headroom inside the product budget.
+No software observes that moment. Neither WebKitGTK nor WebView2 exposes reliable per-frame presentation
+feedback, and the compositor's output is only visible on the panel, so the protocol films the screen and
+the stylus with a camera and counts the frames between contact and first ink. The dropped-frame
+percentage and the internal draw budget remain separate guards, the latter keeping one refresh of
+headroom inside the product budget.
 
-This limitation is recorded in `docs/perf.md` and in the analyzer's output, which prints the applied
-offset next to the value. It is not hidden.
+The method is written down in `docs/perf.md`. Because it is manual, a run is valid only under the
+recorded conditions, and a value within one frame of a limit is re-run at a higher capture rate.
 
 ### Why 40 ms
 
@@ -62,15 +61,16 @@ allowed to spend before the compositor sees the frame.
 
 - `docs/constitution.md` now defines pointer-to-paint as perceived, sets the product budget at 40 ms,
   and keeps the draw budget at 30 ms as the internal gate. Both are mandatory.
-- `docs/perf.md` gates the perceived value; the draw value is printed as a diagnostic and gated as the
-  internal budget. The `--present` flag and the "draw by default" convention are gone.
-- `crates/folio-perf` applies both budgets in the same verdict and prints both values with their limits.
-  Synthetic traces still never receive a verdict.
-- A result is cited with both percentiles, never one alone.
+- `docs/perf.md` is the protocol: perceived is filmed with the tablet, draw is read from the ink page's
+  frame log, and both are mandatory. The `--present` flag and the "draw by default" convention are gone.
+- No measurement tooling ships before an ink page exists; the frame log that supplies the draw value is
+  built with that page in F1.2, and the protocol stays documentation until then.
+- A result is cited with both percentiles, never one alone, in the results table of `docs/perf.md`.
 
 ### If F1.2 misses one of the two
 
-F1.2 runs the protocol on the reference X1 at 3840x2160 and commits the trace under `perf/results/`.
+F1.2 runs the filmed protocol on the reference X1 at 3840x2160 with the XP-Pen and records the result in
+the table.
 
 - **Perceived p95 above 40 ms, or more than 1% dropped frames:** the product promise fails. ADR 0002 is
   reopened, the alternatives are measured with the same protocol, and a new ADR records the outcome.
@@ -80,5 +80,5 @@ F1.2 runs the protocol on the reference X1 at 3840x2160 and commits the trace un
   terms.
 - **Both budgets met:** ADR 0002 is confirmed and the spike closes.
 
-In every case: no gate tuning, no scenario change, no synthetic or non-reference machine number
+In every case: no gate tuning, no scenario change, no simulated or non-reference machine number
 reported as a result. A regression measured later reopens the decision under the same rule.

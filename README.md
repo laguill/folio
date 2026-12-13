@@ -13,7 +13,8 @@ Status: walking skeleton. The canvas, pressure pipeline and OCR arrive through O
 
 The desktop shell is Tauri 2, with WebKitGTK on Linux and WebView2 on Windows; the two latency budgets
 and the reopening condition are in `docs/adr/0003-latency-budgets.md` and
-`docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack.
+`docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack and `docs/perf.md` for the
+latency protocol.
 
 ## Commands
 
@@ -26,10 +27,6 @@ cargo test        # Rust core
 cargo nextest run # if installed
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
-
-# latency: analyse a trace recorded by perf/probe.html (see docs/perf.md)
-# prints perceived p95 (<= 40 ms) and draw p95 (< 30 ms); both are mandatory
-cargo run -p folio-perf -- analyze perf/results/<trace>.json
 ```
 
 ## Workflow

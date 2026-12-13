@@ -24,8 +24,8 @@ Use **Tauri 2** as the Folio desktop shell.
 
 - `folio-core` stays UI-agnostic; Tauri lives in the app crate only.
 - The canvas is a custom imperative surface; React owns chrome and panels.
-- The latency gate is measured with the protocol in `docs/perf.md`, through Tauri 2 on the reference
-  X1 at 3840x2160, and the numbers are committed under `perf/results/`.
+- The latency gate is measured with the filmed protocol in `docs/perf.md`, through Tauri 2 on the
+  reference X1 at 3840x2160 with the XP-Pen, and the numbers are recorded in its results table.
 - Electron is not evaluated as an alternative. The spike measures Tauri against the gate, not against
   another shell.
 
@@ -51,17 +51,17 @@ product promise fails regardless of the rest of the stack. Mitigations, in order
    own surface.
 4. **Fallback shell.** If the gate is missed and the mitigations do not close the gap, the decision is
    reopened (below). Electron with a software-friendly canvas, or a WebView2-only Windows client plus
-   a native GTK surface on Linux, are the candidates; the Rust core and the trace format survive
+   a native GTK surface on Linux, are the candidates; the Rust core and the protocol survive
    either way.
 
 ## Reopening condition
 
 This decision is **reopened** if the F1.2 spike misses either latency budget of ADR 0003: perceived
 pointer-to-paint p95 above 40 ms, draw p95 of 30 ms or more, or more than 1% dropped frames, at
-3840x2160 on the reference X1, measured with `docs/perf.md` and committed under `perf/results/`.
+3840x2160 on the reference X1, measured with `docs/perf.md` and recorded in its results table.
 
 Reopening means: keep the core, run the same protocol on the alternative host, and record the outcome
-in a new ADR. It does not mean tuning the gate, changing the scenario, or reporting a synthetic or
+in a new ADR. It does not mean tuning the gate, changing the scenario, or reporting a simulated or
 non-reference machine number as a result.
 
 The decision is also reopened if a later change makes the canvas slower and the re-measurement misses

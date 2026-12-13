@@ -4,7 +4,6 @@
     "includes": [
       "apps/**/*.{ts,tsx,js,jsx,json,css}",
       "e2e/**/*.{ts,tsx}",
-      "perf/**/*.{js,html}",
       "*.{ts,js,json}",
       "!**/dist",
       "!**/node_modules",
