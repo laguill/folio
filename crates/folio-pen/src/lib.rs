@@ -1,8 +1,9 @@
-//! Stylus pressure and tilt from Linux evdev, outside the portable core.
+//! Stylus pressure, tilt and position from Linux evdev, outside the portable core.
 //!
-//! WebKitGTK reports a constant `PointerEvent.pressure`, so the desktop shell reads the pen
-//! device directly. Position still comes from pointer events; this crate only supplies the axes
-//! the webview drops.
+//! WebKitGTK reports a constant `PointerEvent.pressure` and samples positions at about half the
+//! tablet rate, so the desktop shell reads the pen device directly. Positions stay in raw device
+//! units: the compositor's mapping to the screen is recovered in the frontend, which keeps this
+//! crate free of screen geometry.
 //!
 //! The decoder is pure: it takes raw `(kind, code, value, time_us)` events, so it is tested
 //! without a device or a file descriptor. [`start`] is the thin Linux layer that reads one.
@@ -19,13 +20,20 @@ pub const PRODUCT: u16 = 0x0935;
 const EV_SYN: u16 = 0x00;
 const EV_ABS: u16 = 0x03;
 const SYN_REPORT: u16 = 0x00;
+const ABS_X: u16 = 0x00;
+const ABS_Y: u16 = 0x01;
 const ABS_PRESSURE: u16 = 0x18;
 const ABS_TILT_X: u16 = 0x1a;
 const ABS_TILT_Y: u16 = 0x1b;
 
-/// One decoded stylus sample. Tilt is normalized by the device range, not in degrees.
+/// One decoded stylus sample. Tilt is normalized by the device range, not in degrees, and the
+/// position stays in raw device units.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct PenSample {
+    /// Raw X from `absinfo`, in device units.
+    pub x: i32,
+    /// Raw Y from `absinfo`, in device units.
+    pub y: i32,
     /// Pressure in `[0, 1]`.
     pub pressure: f32,
     /// Tilt along X in `[-1, 1]`, zero at the neutral position.
@@ -91,6 +99,8 @@ pub struct Calibration {
 #[derive(Clone, Copy, Debug)]
 pub struct Decoder {
     calibration: Calibration,
+    x: i32,
+    y: i32,
     pressure: i32,
     tilt_x: i32,
     tilt_y: i32,
@@ -103,6 +113,8 @@ impl Decoder {
     pub fn new(calibration: Calibration) -> Self {
         Self {
             calibration,
+            x: 0,
+            y: 0,
             pressure: 0,
             tilt_x: 0,
             tilt_y: 0,
@@ -114,8 +126,10 @@ impl Decoder {
     /// Applies one raw event and returns the sample completed by `SYN_REPORT`, if any.
     pub fn apply(&mut self, event: RawEvent) -> Option<PenSample> {
         match (event.kind, event.code) {
-            (EV_ABS, ABS_PRESSURE | ABS_TILT_X | ABS_TILT_Y) => {
+            (EV_ABS, ABS_X | ABS_Y | ABS_PRESSURE | ABS_TILT_X | ABS_TILT_Y) => {
                 match event.code {
+                    ABS_X => self.x = event.value,
+                    ABS_Y => self.y = event.value,
                     ABS_PRESSURE => self.pressure = event.value,
                     ABS_TILT_X => self.tilt_x = event.value,
                     _ => self.tilt_y = event.value,
@@ -127,6 +141,8 @@ impl Decoder {
             (EV_SYN, SYN_REPORT) if self.changed => {
                 self.changed = false;
                 Some(PenSample {
+                    x: self.x,
+                    y: self.y,
                     pressure: self.calibration.pressure.unit(self.pressure),
                     tilt_x: self.calibration.tilt_x.signed(self.tilt_x),
                     tilt_y: self.calibration.tilt_y.signed(self.tilt_y),
@@ -238,6 +254,23 @@ mod tests {
     fn decoder_ignores_a_report_without_an_axis_change() {
         let mut decoder = Decoder::new(calibration());
         assert_eq!(decoder.apply(report(9)), None);
+    }
+
+    #[test]
+    fn decoder_keeps_raw_positions_and_reports_movement_alone() {
+        let mut decoder = Decoder::new(calibration());
+        decoder.apply(axis(ABS_X, 1234, 5));
+        decoder.apply(axis(ABS_Y, 5678, 5));
+        let sample = decoder.apply(report(5)).expect("a completed report");
+        assert_eq!((sample.x, sample.y), (1234, 5678));
+        assert_eq!(sample.pressure, 0.0);
+
+        assert_eq!(decoder.apply(axis(ABS_X, 1240, 6)), None);
+        let moved = decoder
+            .apply(report(6))
+            .expect("movement alone is a sample");
+        assert_eq!((moved.x, moved.y), (1240, 5678));
+        assert_eq!(moved.time_us, 6);
     }
 
     #[test]

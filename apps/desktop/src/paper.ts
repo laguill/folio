@@ -1,4 +1,5 @@
 import { newPage, onPenSample, type Page, type PenSample, type Point, type Stroke } from "./folio";
+import { type Anchor, place } from "./resample";
 
 const INK = "#1b1725";
 const PEN_WIDTH = 1.5;
@@ -6,6 +7,8 @@ const PEN_WIDTH = 1.5;
 const PEN_FRESH_MS = 50;
 /** `Point::tilt_x` is in degrees, and the device range covers plus or minus a right angle. */
 const TILT_DEGREES = 90;
+/** Upper bound on buffered evdev samples, so a stalled pointer cannot grow memory. */
+const MAX_PENDING = 64;
 
 /**
  * Imperative ink surface. Owns the canvas, the committed strokes and the stroke
@@ -18,6 +21,8 @@ export class Paper {
   private live: Point[] | null = null;
   private observer: ResizeObserver;
   private pen: { sample: PenSample; received: number } | null = null;
+  private anchor: Anchor | null = null;
+  private pending: PenSample[] = [];
   private unlisten: (() => void) | null = null;
   private destroyed = false;
 
@@ -35,6 +40,7 @@ export class Paper {
     canvas.addEventListener("pointercancel", this.up);
     void onPenSample((sample) => {
       this.pen = { sample, received: performance.now() };
+      if (this.live && this.pending.length < MAX_PENDING) this.pending.push(sample);
     })
       .then((unlisten) => {
         if (this.destroyed) unlisten();
@@ -73,8 +79,12 @@ export class Paper {
   private down = (event: PointerEvent) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     this.canvas.setPointerCapture(event.pointerId);
-    this.live = [this.sample(event)];
-    this.dot(this.live[0]);
+    this.pending = [];
+    this.anchor = null;
+    this.live = [];
+    const first = this.sample(event);
+    this.live.push(first);
+    this.dot(first);
   };
 
   private move = (event: PointerEvent) => {
@@ -91,6 +101,8 @@ export class Paper {
     if (!this.live) return;
     this.page.strokes.push({ points: this.live });
     this.live = null;
+    this.anchor = null;
+    this.pending = [];
     if (this.canvas.hasPointerCapture(event.pointerId)) {
       this.canvas.releasePointerCapture(event.pointerId);
     }
@@ -101,15 +113,51 @@ export class Paper {
     const rect = this.canvas.getBoundingClientRect();
     const fresh =
       this.pen && performance.now() - this.pen.received < PEN_FRESH_MS ? this.pen.sample : null;
-    const pen = event.pointerType === "pen" ? fresh : null;
-    return {
+    const point: Point = {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
-      pressure: event.pointerType === "pen" ? (pen?.pressure ?? event.pressure) : 0.5,
-      tilt_x: pen ? pen.tilt_x * TILT_DEGREES : (event.tiltX ?? 0),
-      tilt_y: pen ? pen.tilt_y * TILT_DEGREES : (event.tiltY ?? 0),
+      // WebKitGTK reports the reference stylus as a mouse, so the pointer type cannot gate the
+      // evdev values. A fresh sample wins; a mouse without a tablet keeps the neutral width.
+      pressure: fresh ? fresh.pressure : event.pointerType === "pen" ? event.pressure : 0.5,
+      tilt_x: fresh ? fresh.tilt_x * TILT_DEGREES : (event.tiltX ?? 0),
+      tilt_y: fresh ? fresh.tilt_y * TILT_DEGREES : (event.tiltY ?? 0),
       time_us: Math.round(event.timeStamp * 1000),
     };
+    this.fill(point, fresh);
+    return point;
+  }
+
+  /**
+   * Turns the evdev samples buffered since the previous pointer point into intermediate
+   * points, so the line follows the tablet rate instead of the pointer rate. Each sample is
+   * placed with `place`, which recovers the compositor mapping from the interval itself.
+   */
+  private fill(point: Point, pen: PenSample | null): void {
+    const before = this.anchor;
+    this.anchor = pen ? { rawX: pen.x, rawY: pen.y, x: point.x, y: point.y } : null;
+    const pending = this.pending;
+    this.pending = [];
+    const live = this.live;
+    if (!live || live.length === 0 || !before || !pen || pending.length === 0) return;
+
+    const end: Anchor = { rawX: pen.x, rawY: pen.y, x: point.x, y: point.y };
+    const previous = live[live.length - 1];
+    const span = Math.max(0, point.time_us - previous.time_us);
+    let last = previous;
+    pending.forEach((sample, index) => {
+      const placed = place(sample, before, end);
+      const intermediate: Point = {
+        x: placed.x,
+        y: placed.y,
+        pressure: sample.pressure,
+        tilt_x: sample.tilt_x * TILT_DEGREES,
+        tilt_y: sample.tilt_y * TILT_DEGREES,
+        time_us: previous.time_us + Math.round((span * (index + 1)) / (pending.length + 1)),
+      };
+      live.push(intermediate);
+      this.segment(last, intermediate);
+      last = intermediate;
+    });
   }
 
   private fit(): void {

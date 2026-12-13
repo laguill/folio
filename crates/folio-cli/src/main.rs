@@ -109,6 +109,10 @@ fn inspect(rest: &[String]) -> Result<(), String> {
         println!("time     {seconds:.3} s ({} us)", stats.duration_us);
         println!("cadence  {:.1} points/s", stats.points_per_second);
         println!(
+            "median   {:.1} points/s per stroke",
+            stats.median_points_per_second
+        );
+        println!(
             "pressure min {}  max {}  mean {:.3}  distinct {}",
             num(stats.pressure_min),
             num(stats.pressure_max),

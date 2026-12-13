@@ -1,4 +1,0 @@
-# XP-Pen Deco LW stylus (vendor 28bd, product 0935).
-# WebKitGTK drops stylus pressure, so Folio reads the event node directly.
-# TAG+="uaccess" grants the logged-in seat user an ACL on the node.
-SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="28bd", ATTRS{idProduct}=="0935", ATTRS{name}=="*Pen*", TAG+="uaccess"

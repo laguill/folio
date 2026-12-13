@@ -15,6 +15,10 @@ export type Stroke = { points: Point[] };
 
 /** One pressure and tilt sample read from evdev by the desktop shell. */
 export type PenSample = {
+  /** Raw tablet X, in device units. */
+  x: number;
+  /** Raw tablet Y, in device units. */
+  y: number;
   pressure: number;
   tilt_x: number;
   tilt_y: number;

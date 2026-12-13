@@ -17,7 +17,8 @@ const PRESSURE_WIDTH: f32 = 5.0;
 ///
 /// On a page with no points, every numeric field is `0`; `points_per_second` is
 /// `0` when the page spans no time, so fewer than two samples cannot fake a
-/// cadence.
+/// cadence. `median_points_per_second` is the median over the strokes that span
+/// time, which excludes the pauses between them.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Stats {
     pub page_width: f32,
@@ -26,6 +27,7 @@ pub struct Stats {
     pub points: usize,
     pub duration_us: i64,
     pub points_per_second: f32,
+    pub median_points_per_second: f32,
     pub pressure_min: f32,
     pub pressure_max: f32,
     pub pressure_mean: f32,
@@ -49,6 +51,7 @@ pub fn stats(page: &Page) -> Stats {
         points: 0,
         duration_us: 0,
         points_per_second: 0.0,
+        median_points_per_second: 0.0,
         pressure_min: 0.0,
         pressure_max: 0.0,
         pressure_mean: 0.0,
@@ -106,7 +109,38 @@ pub fn stats(page: &Page) -> Stats {
         }
     }
 
+    result.median_points_per_second = median_cadence(page);
     result
+}
+
+/// Median cadence over the strokes that span time, in points per second.
+///
+/// The page-wide average includes the pauses between strokes. This median measures the
+/// density of the drawn line itself, which is what the tablet delivered while the pen was
+/// down, and it is how a denser input path shows up as evidence.
+fn median_cadence(page: &Page) -> f32 {
+    let mut rates: Vec<f32> = page
+        .strokes
+        .iter()
+        .filter_map(|stroke| {
+            let first = stroke.points.first()?;
+            let last = stroke.points.last()?;
+            let span_us = last.time_us - first.time_us;
+            let intervals = stroke.points.len().checked_sub(1)?;
+            (span_us > 0 && intervals > 0)
+                .then(|| intervals as f32 / (span_us as f32 / 1_000_000.0))
+        })
+        .collect();
+    if rates.is_empty() {
+        return 0.0;
+    }
+    rates.sort_by(|left, right| left.total_cmp(right));
+    let middle = rates.len() / 2;
+    if rates.len() % 2 == 0 {
+        (rates[middle - 1] + rates[middle]) / 2.0
+    } else {
+        rates[middle]
+    }
 }
 
 /// Render a page as a standalone SVG document.
@@ -240,5 +274,33 @@ mod tests {
         assert_eq!(stats.points_per_second, 0.0);
         assert_eq!(stats.duration_us, 0);
         assert_eq!(stats.pressure_distinct, 0);
+        assert_eq!(stats.median_points_per_second, 0.0);
+    }
+
+    #[test]
+    fn median_cadence_ignores_the_pauses_between_strokes() {
+        let mut page = Page::new(1280.0, 900.0);
+        // Two points in 100 ms: 10 samples per second.
+        page.strokes.push(Stroke::new(vec![
+            point(0.0, 0.0, 0.5, 0.0, 0),
+            point(1.0, 0.0, 0.5, 0.0, 100_000),
+        ]));
+        // Three points in 20 ms: 100 samples per second, after a long pause.
+        page.strokes.push(Stroke::new(vec![
+            point(0.0, 0.0, 0.5, 0.0, 5_000_000),
+            point(1.0, 0.0, 0.5, 0.0, 5_010_000),
+            point(2.0, 0.0, 0.5, 0.0, 5_020_000),
+        ]));
+
+        let stats = stats(&page);
+
+        assert!(
+            (stats.median_points_per_second - 55.0).abs() < 0.001,
+            "{stats:?}"
+        );
+        assert!(
+            stats.points_per_second < 1.0,
+            "the page average is dominated by the pause: {stats:?}"
+        );
     }
 }

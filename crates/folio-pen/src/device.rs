@@ -97,7 +97,7 @@ fn open_pen() -> io::Result<(PathBuf, RawDevice, Calibration)> {
     let error = if denied {
         io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "the pen node is not readable; install packaging/udev/60-folio-pen.rules",
+            "the pen node is not readable; install packaging/udev/99-folio-pen.rules",
         )
     } else {
         io::Error::new(

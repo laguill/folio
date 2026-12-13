@@ -1,0 +1,16 @@
+# XP-Pen Deco LW stylus (vendor 28bd, product 0935).
+#
+# WebKitGTK drops stylus pressure, so Folio reads this event node directly.
+#
+# Two details decide whether this rule does anything:
+#   - The file name must sort after 60-input-id.rules, which is what sets ID_INPUT_TABLET.
+#     A 60- prefix runs too early and never matches.
+#   - OWNER is used instead of TAG+="uaccess", because systemd deliberately grants no
+#     uaccess to SUBSYSTEM=="input" (see 70-uaccess.rules): the tag is set and no ACL
+#     follows. OWNER hands the node to one account, which is narrower anyway.
+#
+# The tablet over Bluetooth is a uhid device: it has no idVendor attribute, so this rule
+# matches on ID_INPUT_TABLET and the device name, never on vendor and product.
+#
+# Install with `sudo packaging/udev/install.sh`, which fills @OWNER@ with your account.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TABLET}=="1", ATTRS{name}=="Deco LW Pen", OWNER="@OWNER@", MODE="0600"
