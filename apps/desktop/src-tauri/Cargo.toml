@@ -1,7 +1,7 @@
 [package]
 name = "folio-app"
 version = "0.1.0"
-description = "Folio desktop shell: one ink page saved as a versioned JSON file."
+description = "Folio desktop shell: one ink page saved in the versioned gzip envelope."
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.85"
