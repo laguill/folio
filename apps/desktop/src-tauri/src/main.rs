@@ -57,9 +57,9 @@ fn load_page(app: tauri::AppHandle) -> Result<Option<Page>, String> {
 
 fn main() {
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(|_app| {
             #[cfg(target_os = "linux")]
-            start_pen(app.handle());
+            start_pen(_app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![save_page, load_page])

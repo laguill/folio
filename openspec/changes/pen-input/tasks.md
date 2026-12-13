@@ -48,6 +48,6 @@ Every task names the command that proves it. Run commands from the repository ro
   - Verify: `pnpm lint && pnpm test && pnpm build`
 - [x] 4.3 Licences and sources, including `evdev` and its transitive crates.
   - Verify: `cargo deny check`
-- [ ] 4.4 Desktop crate resolves and lints (needs GTK/WebKitGTK; covered by the CI desktop job when
+- [x] 4.4 Desktop crate resolves and lints (needs GTK/WebKitGTK; covered by the CI desktop job when
   the container lacks them).
   - Verify: `cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings`
