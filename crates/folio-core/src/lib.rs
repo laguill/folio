@@ -22,6 +22,9 @@ pub const PAGE_FORMAT: &str = "folio.page/1";
 /// The only page version this build reads and writes.
 pub const PAGE_VERSION: u32 = 1;
 
+/// Largest timestamp a JavaScript reader can hold exactly, 2^53 - 1.
+pub const MAX_TIME_US: i64 = 9_007_199_254_740_991;
+
 /// A single sample from a stylus or pointer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
@@ -170,11 +173,11 @@ impl Page {
         }
 
         let header: Header = serde_json::from_slice(json)?;
-        if header.format != PAGE_FORMAT {
-            return Err(PageError::UnsupportedFormat(header.format));
-        }
         if header.version != PAGE_VERSION {
             return Err(PageError::UnsupportedVersion(header.version));
+        }
+        if header.format != PAGE_FORMAT {
+            return Err(PageError::UnsupportedFormat(header.format));
         }
 
         let page: Self = serde_json::from_slice(json)?;
@@ -227,6 +230,11 @@ impl Page {
             }
             if !point.tilt_x.is_finite() || !point.tilt_y.is_finite() {
                 return Err(PageError::Invalid("tilt must be finite".to_owned()));
+            }
+            if point.time_us < 0 || point.time_us > MAX_TIME_US {
+                return Err(PageError::Invalid(
+                    "time_us must be within 0..=2^53-1 to stay exact in JavaScript".to_owned(),
+                ));
             }
             if let Some(previous) = previous_time {
                 if point.time_us < previous {
@@ -507,5 +515,21 @@ mod tests {
     fn out_of_range_pressure_is_refused() {
         let json = r#"{"format":"folio.page/1","version":1,"width":10.0,"height":10.0,"strokes":[{"points":[{"x":0.0,"y":0.0,"pressure":1.5,"tilt_x":0.0,"tilt_y":0.0,"time_us":0}]}]}"#;
         assert!(matches!(Page::from_json(json), Err(PageError::Invalid(_))));
+    }
+
+    #[test]
+    fn time_beyond_the_javascript_safe_range_is_refused() {
+        let json = r#"{"format":"folio.page/1","version":1,"width":10.0,"height":10.0,"strokes":[{"points":[{"x":0.0,"y":0.0,"pressure":0.5,"tilt_x":0.0,"tilt_y":0.0,"time_us":9007199254740993}]}]}"#;
+        assert!(matches!(Page::from_json(json), Err(PageError::Invalid(_))));
+    }
+
+    #[test]
+    fn a_future_version_is_reported_as_unsupported_before_the_format() {
+        let json =
+            r#"{"format":"folio.page/2","version":2,"width":10.0,"height":10.0,"strokes":[]}"#;
+        assert!(matches!(
+            Page::from_json(json),
+            Err(PageError::UnsupportedVersion(2))
+        ));
     }
 }
