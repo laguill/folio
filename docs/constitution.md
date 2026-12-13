@@ -16,18 +16,20 @@ in the user's vault. The writing experience is the product; integrations are sec
 
 ## Performance
 
-- Pointer-to-paint means perceived: the pointer sample to the pixels displayed on screen.
-- Perceived pointer-to-paint p95 at or under 40 ms at 3840x2160, on the reference machine (Lenovo X1,
-  Intel UHD). This is the product budget.
-- Draw p95 strictly under 30 ms on the same run: the sample to the frame submitted to the compositor.
-  This is the internal budget.
-- Both budgets are mandatory. A run that misses either one fails, whatever the other says.
-- No more than 1% dropped frames during continuous writing.
-- Pressure and tilt must reach the canvas on both operating systems.
-- A performance regression blocks the change.
+- The product gate is the owner's verdict on writing feel: on the reference machine, the stroke follows
+  the pen tip.
+- App-side latency is the engineering gate: from the `PointerEvent.timeStamp` to the animation frame that
+  presents the ink, p95 at or under 30 ms at 3840x2160 on the reference machine (Lenovo X1, Intel UHD). A
+  regression blocks the change.
+- App-side latency excludes the input ingress, the compositor and the panel, so it is never quoted as the
+  latency a user feels.
+- Perceived pointer-to-paint at or under 40 ms is the stated product promise. It is not measured while no
+  camera is available, and no run claims it as verified.
+- Dropped frames are not measured today; the 1% guard returns with a camera or a frame counter.
+- Pressure, tilt and positions must reach the canvas on both operating systems.
 
-`docs/adr/0003-latency-budgets.md` defines perceived, the measurement and the consequence of missing a
-budget. `docs/perf.md` defines how the numbers are produced.
+`docs/adr/0004-app-side-latency-gate.md` defines the three numbers, what app-side latency excludes and the
+consequence of missing the gate. `docs/perf.md` defines how the numbers are produced.
 
 ## Portability
 

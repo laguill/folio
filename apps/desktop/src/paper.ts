@@ -10,7 +10,7 @@ import {
   watchEnabled,
 } from "./folio";
 import { type Anchor, place } from "./resample";
-import { liveLine, strokeLine } from "./watch";
+import { latencyLine, liveLine, strokeLine } from "./watch";
 
 const INK = "#1b1725";
 const PEN_WIDTH = 1.5;
@@ -22,7 +22,6 @@ const TILT_DEGREES = 90;
 const MAX_PENDING = 64;
 /** Interval between two live watch lines, in milliseconds. */
 const WATCH_INTERVAL_MS = 250;
-
 /**
  * Imperative ink surface. Owns the canvas, the committed strokes and the stroke
  * in progress, so pointer samples never cross React state. React reads a
@@ -38,6 +37,9 @@ export class Paper {
   private pending: PenSample[] = [];
   private watching = false;
   private watchedAt = 0;
+  private latencies: number[] = [];
+  private unpainted: Point[] = [];
+  private frame: number | null = null;
   private unlisten: (() => void) | null = null;
   private destroyed = false;
 
@@ -101,9 +103,12 @@ export class Paper {
     this.anchor = null;
     this.live = [];
     this.watchedAt = 0;
+    this.latencies = [];
+    this.unpainted = [];
     const first = this.sample(event);
     this.live.push(first);
     this.dot(first);
+    this.mark(first);
     if (this.watching) watch(`start pointer=${event.pointerType}`);
   };
 
@@ -114,6 +119,7 @@ export class Paper {
       const previous = this.live[this.live.length - 1];
       this.live.push(point);
       this.segment(previous, point);
+      this.mark(point);
     }
     if (this.watching) {
       const now = performance.now();
@@ -136,10 +142,31 @@ export class Paper {
     }
     this.draw();
     if (this.watching) {
-      watch(strokeLine(points));
+      watch(`${strokeLine(points)} ${latencyLine(this.latencies)}`);
       void savePage(this.toPage())
         .then((path) => watch(`saved ${path}`))
         .catch((error: unknown) => watch(`save failed ${String(error)}`));
+    }
+  };
+
+  /**
+   * Remembers a point until the frame that presents it is known, so the app-side latency can
+   * be reported. The pointer timestamp and `requestAnimationFrame` share the same high
+   * resolution clock, so the difference is the wait from the event to the frame start. The
+   * compositor's own delay and the panel are not included; `docs/perf.md` says so.
+   */
+  private mark(point: Point): void {
+    if (!this.watching) return;
+    this.unpainted.push(point);
+    this.frame ??= requestAnimationFrame(this.measure);
+  }
+
+  private measure = (frameTime: number): void => {
+    this.frame = null;
+    const points = this.unpainted;
+    this.unpainted = [];
+    for (const point of points) {
+      this.latencies.push(Math.max(0, frameTime - point.time_us / 1000));
     }
   };
 
