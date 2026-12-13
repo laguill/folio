@@ -11,20 +11,20 @@ fn page_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_data_dir()
         .map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    Ok(dir.join("page.folio.json"))
+    Ok(dir.join("page.folio"))
 }
 
 #[tauri::command]
 fn save_page(app: tauri::AppHandle, page: Page) -> Result<String, String> {
     let path = page_file(&app)?;
     if path.exists() {
-        let existing = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
-        if let Err(error) = Page::from_json(&existing) {
+        let existing = std::fs::read(&path).map_err(|error| error.to_string())?;
+        if let Err(error) = Page::from_bytes(&existing) {
             return Err(format!("refusing to overwrite an unreadable page: {error}"));
         }
     }
-    let json = page.to_json().map_err(|error| error.to_string())?;
-    std::fs::write(&path, json).map_err(|error| error.to_string())?;
+    let bytes = page.to_bytes().map_err(|error| error.to_string())?;
+    std::fs::write(&path, bytes).map_err(|error| error.to_string())?;
     Ok(path.display().to_string())
 }
 
@@ -34,8 +34,8 @@ fn load_page(app: tauri::AppHandle) -> Result<Option<Page>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let json = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
-    Page::from_json(&json)
+    let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+    Page::from_bytes(&bytes)
         .map(Some)
         .map_err(|error| error.to_string())
 }
