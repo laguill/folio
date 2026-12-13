@@ -22,6 +22,17 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": true,
+    "targets": ["nsis", "msi", "deb", "appimage"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Handwriting notebook, local first",
+    "longDescription": "Folio writes one page with a stylus, saves it as a gzip JSON file you own, and reopens it. No account, no cloud."
   }
 }
