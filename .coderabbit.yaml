@@ -1,0 +1,35 @@
+# CodeRabbit configuration
+# Free on public repositories. Reviews are triggered per pull request.
+language: fr
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/node_modules/**"
+    - "!pnpm-lock.yaml"
+    - "!Cargo.lock"
+    - "!target/**"
+  path_instructions:
+    - path: "crates/folio-core/**"
+      instructions: >
+        This crate is UI-agnostic. Flag any dependency or import that pulls in Tauri, Electron,
+        React, or assumes a filesystem layout.
+    - path: "docs/**"
+      instructions: >
+        Flag claims that are not backed by a measurement or a source. The product promise is the
+        writing sensation, not feature count.
+    - path: ".github/workflows/**"
+      instructions: >
+        Flag any gate that was removed or weakened compared to the previous version.
+
+chat:
+  auto_reply: true
