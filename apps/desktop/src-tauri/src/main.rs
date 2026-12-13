@@ -4,6 +4,21 @@ use folio_core::Page;
 use std::path::PathBuf;
 use tauri::Manager;
 
+#[cfg(target_os = "linux")]
+use tauri::Emitter;
+
+/// Starts the evdev reader and forwards every completed sample to the canvas.
+///
+/// WebKitGTK drops the stylus pressure, so this is the only source of a varying width. A
+/// missing or unreadable device is handled inside `folio-pen`: one log line, pointer fallback.
+#[cfg(target_os = "linux")]
+fn start_pen(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    folio_pen::start(move |sample| {
+        let _ = handle.emit("pen-sample", sample);
+    });
+}
+
 /// The single v1 page. A file picker and safe writes arrive with F3.2.
 fn page_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app
@@ -42,6 +57,11 @@ fn load_page(app: tauri::AppHandle) -> Result<Option<Page>, String> {
 
 fn main() {
     tauri::Builder::default()
+        .setup(|_app| {
+            #[cfg(target_os = "linux")]
+            start_pen(_app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![save_page, load_page])
         .run(tauri::generate_context!())
         .expect("failed to run Folio");

@@ -1,0 +1,13 @@
+[package]
+name = "folio-pen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Stylus pressure and tilt from Linux evdev for the Folio desktop shell."
+
+[dependencies]
+serde = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+evdev = "0.13"
