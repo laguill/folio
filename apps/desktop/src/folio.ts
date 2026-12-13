@@ -76,3 +76,21 @@ export async function onPenSample(handler: (sample: PenSample) => void): Promise
   if (!listen) return () => {};
   return listen("pen-sample", (event) => handler(event.payload));
 }
+
+/**
+ * True when the shell was started with `FOLIO_WATCH=1`. An agent reads the lines that
+ * `watch` prints on the process output, and the canvas saves each stroke as it is drawn.
+ */
+export async function watchEnabled(): Promise<boolean> {
+  if (!tauri?.core?.invoke) return false;
+  try {
+    return (await tauri.core.invoke("watch_enabled")) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Prints one watch line on the shell output. Silent unless the watch mode is on. */
+export function watch(line: string): void {
+  void tauri?.core?.invoke?.("watch", { line })?.catch(() => {});
+}

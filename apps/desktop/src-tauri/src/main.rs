@@ -55,6 +55,23 @@ fn load_page(app: tauri::AppHandle) -> Result<Option<Page>, String> {
         .map_err(|error| error.to_string())
 }
 
+/// True when the shell was started with `FOLIO_WATCH=1`.
+///
+/// The watch mode is the shell's only debug surface: an agent reads the canvas through the
+/// process output, and each finished stroke is saved, so no button press is needed.
+#[tauri::command]
+fn watch_enabled() -> bool {
+    std::env::var("FOLIO_WATCH").is_ok_and(|value| value == "1")
+}
+
+/// Prints one canvas line on the process output, and nothing when the watch mode is off.
+#[tauri::command]
+fn watch(line: String) {
+    if watch_enabled() {
+        println!("folio-watch {line}");
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|_app| {
@@ -62,7 +79,12 @@ fn main() {
             start_pen(_app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![save_page, load_page])
+        .invoke_handler(tauri::generate_handler![
+            save_page,
+            load_page,
+            watch_enabled,
+            watch
+        ])
         .run(tauri::generate_context!())
         .expect("failed to run Folio");
 }

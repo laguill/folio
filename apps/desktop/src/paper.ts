@@ -1,5 +1,16 @@
-import { newPage, onPenSample, type Page, type PenSample, type Point, type Stroke } from "./folio";
+import {
+  newPage,
+  onPenSample,
+  type Page,
+  type PenSample,
+  type Point,
+  type Stroke,
+  savePage,
+  watch,
+  watchEnabled,
+} from "./folio";
 import { type Anchor, place } from "./resample";
+import { liveLine, strokeLine } from "./watch";
 
 const INK = "#1b1725";
 const PEN_WIDTH = 1.5;
@@ -9,6 +20,8 @@ const PEN_FRESH_MS = 50;
 const TILT_DEGREES = 90;
 /** Upper bound on buffered evdev samples, so a stalled pointer cannot grow memory. */
 const MAX_PENDING = 64;
+/** Interval between two live watch lines, in milliseconds. */
+const WATCH_INTERVAL_MS = 250;
 
 /**
  * Imperative ink surface. Owns the canvas, the committed strokes and the stroke
@@ -23,6 +36,8 @@ export class Paper {
   private pen: { sample: PenSample; received: number } | null = null;
   private anchor: Anchor | null = null;
   private pending: PenSample[] = [];
+  private watching = false;
+  private watchedAt = 0;
   private unlisten: (() => void) | null = null;
   private destroyed = false;
 
@@ -47,6 +62,9 @@ export class Paper {
         else this.unlisten = unlisten;
       })
       .catch(() => {});
+    void watchEnabled().then((enabled) => {
+      this.watching = enabled;
+    });
     this.fit();
   }
 
@@ -82,9 +100,11 @@ export class Paper {
     this.pending = [];
     this.anchor = null;
     this.live = [];
+    this.watchedAt = 0;
     const first = this.sample(event);
     this.live.push(first);
     this.dot(first);
+    if (this.watching) watch(`start pointer=${event.pointerType}`);
   };
 
   private move = (event: PointerEvent) => {
@@ -95,11 +115,19 @@ export class Paper {
       this.live.push(point);
       this.segment(previous, point);
     }
+    if (this.watching) {
+      const now = performance.now();
+      if (now - this.watchedAt > WATCH_INTERVAL_MS) {
+        this.watchedAt = now;
+        watch(liveLine(this.live));
+      }
+    }
   };
 
   private up = (event: PointerEvent) => {
     if (!this.live) return;
-    this.page.strokes.push({ points: this.live });
+    const points = this.live;
+    this.page.strokes.push({ points });
     this.live = null;
     this.anchor = null;
     this.pending = [];
@@ -107,6 +135,12 @@ export class Paper {
       this.canvas.releasePointerCapture(event.pointerId);
     }
     this.draw();
+    if (this.watching) {
+      watch(strokeLine(points));
+      void savePage(this.toPage())
+        .then((path) => watch(`saved ${path}`))
+        .catch((error: unknown) => watch(`save failed ${String(error)}`));
+    }
   };
 
   private sample(event: PointerEvent): Point {
