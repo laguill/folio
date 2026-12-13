@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isDesktop, loadPage, savePage } from "./folio";
+import { isDesktop, loadPage, savePage, watchEnabled } from "./folio";
 import { Paper } from "./paper";
 
 export function App() {
@@ -12,6 +12,9 @@ export function App() {
     if (!canvas) return;
     const paper = new Paper(canvas);
     paperRef.current = paper;
+    void watchEnabled().then((enabled) => {
+      if (enabled) setStatus("Watch mode: each stroke is printed and saved.");
+    });
     return () => {
       paper.destroy();
       paperRef.current = null;
