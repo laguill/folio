@@ -6,6 +6,7 @@ Read `docs/constitution.md` first. It wins over convenience.
 
 - Non-trivial work starts with an OpenSpec change in `openspec/changes/`.
 - One change at a time. Do not mix unrelated refactors in a change.
+- Each PR starts from `main`, or the stacking is announced in the PR body and merged in order.
 - Every task in `tasks.md` must name its verification command.
 - Archive a change only after the checks pass.
 
