@@ -73,6 +73,8 @@ jobs:
         run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
       - name: Clippy
         run: cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Build
         run: cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Upload binary

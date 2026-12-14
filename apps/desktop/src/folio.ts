@@ -1,5 +1,6 @@
-export const PAGE_FORMAT = "folio.page/1";
-export const PAGE_VERSION = 1;
+export const PAGE_FORMAT = "folio.page/2";
+export const PAGE_VERSION = 2;
+export const DEFAULT_INK = "#1b1725";
 
 /** A stylus sample, matching `folio_core::Point`. */
 export type Point = {
@@ -11,7 +12,11 @@ export type Point = {
   time_us: number;
 };
 
-export type Stroke = { points: Point[] };
+export type Stroke = {
+  points: Point[];
+  /** `#RRGGBB`, persisted in page format version 2. */
+  color: string;
+};
 
 /** One pressure and tilt sample read from evdev by the desktop shell. */
 export type PenSample = {
@@ -34,11 +39,39 @@ export type Page = {
   strokes: Stroke[];
 };
 
+export type SavePreferences = {
+  /** Null means the shell uses its app-data fallback. */
+  defaultFolder: string | null;
+};
+
+export type UpdateDownloadEvent =
+  | { event: "Started"; data: { contentLength?: number } }
+  | { event: "Progress"; data: { chunkLength: number } }
+  | { event: "Finished" };
+
+export type AvailableUpdate = {
+  version: string;
+  notes: string | null;
+  install: (onProgress: (event: UpdateDownloadEvent) => void) => Promise<void>;
+};
+
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 type Listen = (
   event: string,
   handler: (event: { payload: PenSample }) => void,
 ) => Promise<() => void>;
+type OpenDialog = (options: {
+  directory?: boolean;
+  multiple?: boolean;
+  title?: string;
+}) => Promise<string | string[] | null>;
+type NativeUpdate = {
+  version: string;
+  body?: string;
+  downloadAndInstall: (onProgress: (event: UpdateDownloadEvent) => void) => Promise<void>;
+};
+type CheckForUpdates = () => Promise<NativeUpdate | null>;
+type Relaunch = () => Promise<void>;
 
 // `withGlobalTauri` injects the API, so the app needs no npm package for it.
 const tauri = (
@@ -46,6 +79,9 @@ const tauri = (
     __TAURI__?: {
       core?: { invoke?: Invoke };
       event?: { listen?: Listen };
+      dialog?: { open?: OpenDialog };
+      updater?: { check?: CheckForUpdates };
+      process?: { relaunch?: Relaunch };
     };
   }
 ).__TAURI__;
@@ -57,14 +93,67 @@ export function newPage(width: number, height: number): Page {
   return { format: PAGE_FORMAT, version: PAGE_VERSION, width, height, strokes: [] };
 }
 
-export async function savePage(page: Page): Promise<string> {
+export async function savePage(page: Page, folder?: string | null): Promise<string> {
   if (!tauri?.core?.invoke) throw new Error("Saving needs the desktop app.");
-  return (await tauri.core.invoke("save_page", { page })) as string;
+  return (await tauri.core.invoke("save_page", {
+    page,
+    folder: folder ?? null,
+  })) as string;
 }
 
-export async function loadPage(): Promise<Page | null> {
+export async function loadPage(folder?: string | null): Promise<Page | null> {
   if (!tauri?.core?.invoke) throw new Error("Reopening needs the desktop app.");
-  return (await tauri.core.invoke("load_page")) as Page | null;
+  return (await tauri.core.invoke("load_page", {
+    folder: folder ?? null,
+  })) as Page | null;
+}
+
+/** Reads the persisted default folder. The web build has no preference store. */
+export async function loadPreferences(): Promise<SavePreferences> {
+  if (!tauri?.core?.invoke) return { defaultFolder: null };
+  return (await tauri.core.invoke("load_preferences")) as SavePreferences;
+}
+
+/** Persists the default folder, or clears it when `folder` is null. */
+export async function saveDefaultFolder(folder: string | null): Promise<SavePreferences> {
+  if (!tauri?.core?.invoke) {
+    throw new Error("Default folders need the desktop app.");
+  }
+  return (await tauri.core.invoke("set_default_folder", {
+    folder,
+  })) as SavePreferences;
+}
+
+/**
+ * Checks the configured release feed. Returns null when there is no newer version.
+ * The native update object stays behind this wrapper so the UI can report
+ * progress and then relaunch through the process plugin.
+ */
+export async function checkForUpdates(): Promise<AvailableUpdate | null> {
+  const check = tauri?.updater?.check;
+  if (!check) {
+    if (!isDesktop) return null;
+    throw new Error("Updates are not available in this build.");
+  }
+  const update = await check();
+  if (!update) return null;
+  return {
+    version: update.version,
+    notes: update.body ?? null,
+    async install(onProgress) {
+      await update.downloadAndInstall(onProgress);
+      await tauri?.process?.relaunch?.();
+    },
+  };
+}
+
+/** Opens the native directory picker. Returns null when the user cancels. */
+export async function pickFolder(title: string): Promise<string | null> {
+  const open = tauri?.dialog?.open;
+  if (!open) throw new Error("Folder selection needs the desktop app.");
+  const selected = await open({ directory: true, multiple: false, title });
+  if (typeof selected === "string") return selected;
+  return Array.isArray(selected) ? (selected[0] ?? null) : null;
 }
 
 /**
