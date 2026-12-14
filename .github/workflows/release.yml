@@ -47,7 +47,7 @@ jobs:
           args: --bundles ${{ matrix.bundles }}
           tagName: ${{ github.ref_name }}
           releaseName: Folio ${{ github.ref_name }}
-          releaseDraft: false
+          releaseDraft: true
           prerelease: true
           releaseBody: |
             Test build. The stroke follows the stylus, pressure and tilt are read from the device on
@@ -58,3 +58,15 @@ jobs:
             Known limits: one page, no OCR, no export, no sync. On Windows the positions come from the
             webview at its own rate, so the line is coarser than on Linux. Tilt is captured but does not
             change the stroke. The icon is a placeholder until the logo lands.
+
+  # The two platform jobs run in parallel; the release stays a draft until both have uploaded, because
+  # the repository publishes immutable releases and a published one accepts no new asset.
+  publish:
+    needs: bundle
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --draft=false --prerelease --latest=false
