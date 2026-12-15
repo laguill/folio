@@ -19,7 +19,8 @@ The desktop shell is Tauri 2, with WebKitGTK on Linux and WebView2 on Windows; t
 and the reopening condition are in `docs/adr/0003-latency-budgets.md` and
 `docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack, `docs/perf.md` for the
 latency protocol, `docs/format.md` for the page file and `docs/updates.md` for the signed update
-feed and release procedure.
+feed and release procedure. See `docs/i18n.md` for the English/French language selection and
+persistence.
 
 ## Commands
 

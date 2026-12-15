@@ -17,16 +17,6 @@ export type ShapeResult = {
   points: Point[];
 };
 
-export const SHAPE_LABELS: Record<DrawnShape, string> = {
-  rectangle: "Rectangle",
-  square: "Square",
-  ellipse: "Ellipse",
-  circle: "Circle",
-  triangle: "Triangle",
-  line: "Line",
-  arrow: "Arrow",
-};
-
 type Bounds = {
   minX: number;
   minY: number;

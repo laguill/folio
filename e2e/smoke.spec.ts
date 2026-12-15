@@ -19,3 +19,16 @@ test("the drawing tools load and shape mode is optional", async ({ page }) => {
   );
   await expect(shape).toBeEnabled();
 });
+
+test("the language switch is immediate and survives a reload", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByRole("combobox", { name: "Language" }).selectOption("fr");
+  await expect(page.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+  await expect(page.getByRole("toolbar", { name: "Outils de dessin" })).toBeVisible();
+  await expect(page.getByLabel("Page d’encre")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Langue" })).toHaveValue("fr");
+  await expect(page.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+});

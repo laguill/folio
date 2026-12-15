@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { AvailableUpdate } from "../folio";
 import { HoverBorderGradient } from "./ui/hover-border-gradient";
 
@@ -10,16 +11,18 @@ type UpdateCardProps = {
 };
 
 export function UpdateCard({ update, busy, progress, onInstall, onDismiss }: UpdateCardProps) {
+  const { t } = useTranslation();
+
   return (
-    <aside className="update-card" aria-label="Update available">
+    <aside className="update-card" aria-label={t("update.available")}>
       <div>
-        <p className="update-card__title">Folio {update.version} is available</p>
+        <p className="update-card__title">{t("update.title", { version: update.version })}</p>
         {update.notes && <p className="update-card__notes">{update.notes}</p>}
       </div>
       {progress !== null && (
         <progress
           className="update-card__progress"
-          aria-label="Update download progress"
+          aria-label={t("update.progress")}
           max={100}
           value={progress}
         />
@@ -31,10 +34,10 @@ export function UpdateCard({ update, busy, progress, onInstall, onDismiss }: Upd
           onClick={onInstall}
           disabled={busy}
         >
-          {busy ? "Installing…" : "Install and restart"}
+          {busy ? t("update.installing") : t("update.install")}
         </HoverBorderGradient>
         <button type="button" onClick={onDismiss} disabled={busy}>
-          Later
+          {t("update.later")}
         </button>
       </div>
     </aside>

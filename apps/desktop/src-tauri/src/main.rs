@@ -31,6 +31,8 @@ fn start_pen(app: &tauri::AppHandle) {
 struct Preferences {
     #[serde(default)]
     default_folder: Option<String>,
+    #[serde(default)]
+    locale: Option<String>,
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -114,6 +116,13 @@ fn load_preferences(app: tauri::AppHandle) -> Result<Preferences, String> {
     load_stored_preferences(&app)
 }
 
+fn validate_locale(locale: &str) -> Result<String, String> {
+    match locale {
+        "en" | "fr" => Ok(locale.to_owned()),
+        _ => Err(format!("unsupported locale: {locale}")),
+    }
+}
+
 #[tauri::command]
 fn set_default_folder(
     app: tauri::AppHandle,
@@ -122,6 +131,15 @@ fn set_default_folder(
     let default_folder = validate_folder(folder)?;
     let mut preferences = load_stored_preferences(&app)?;
     preferences.default_folder = default_folder;
+    save_stored_preferences(&app, &preferences)?;
+    Ok(preferences)
+}
+
+#[tauri::command]
+fn set_locale(app: tauri::AppHandle, locale: String) -> Result<Preferences, String> {
+    let locale = validate_locale(&locale)?;
+    let mut preferences = load_stored_preferences(&app)?;
+    preferences.locale = Some(locale);
     save_stored_preferences(&app, &preferences)?;
     Ok(preferences)
 }
@@ -184,6 +202,7 @@ fn main() {
             load_page,
             load_preferences,
             set_default_folder,
+            set_locale,
             watch_enabled,
             watch
         ])
@@ -218,13 +237,58 @@ mod tests {
         let path = dir.join(SETTINGS_FILE_NAME);
         let expected = Preferences {
             default_folder: Some("D:\\Notes\\Folio".to_owned()),
+            locale: Some("fr".to_owned()),
         };
 
         write_preferences(&path, &expected).expect("write");
         let json = fs::read_to_string(&path).expect("read json");
 
         assert!(json.contains("\"defaultFolder\""));
+        assert!(json.contains("\"locale\": \"fr\""));
         assert_eq!(read_preferences(&path).expect("read"), expected);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn settings_without_a_locale_keep_the_default_folder() {
+        let dir = scratch("legacy-locale");
+        let path = dir.join(SETTINGS_FILE_NAME);
+        fs::write(&path, r#"{"defaultFolder":"D:\\Notes\\Folio"}"#).expect("seed legacy settings");
+
+        let preferences = read_preferences(&path).expect("legacy settings");
+
+        assert_eq!(
+            preferences.default_folder.as_deref(),
+            Some("D:\\Notes\\Folio")
+        );
+        assert_eq!(preferences.locale, None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_supported_locales_are_written() {
+        assert_eq!(validate_locale("en").as_deref(), Ok("en"));
+        assert_eq!(validate_locale("fr").as_deref(), Ok("fr"));
+        assert!(validate_locale("de").is_err());
+    }
+
+    #[test]
+    fn a_default_folder_change_preserves_the_locale() {
+        let dir = scratch("preserve-locale");
+        let path = dir.join(SETTINGS_FILE_NAME);
+        let mut preferences = Preferences {
+            default_folder: Some("D:\\Notes".to_owned()),
+            locale: Some("fr".to_owned()),
+        };
+        write_preferences(&path, &preferences).expect("write");
+
+        preferences.default_folder = Some("E:\\Carnets".to_owned());
+        write_preferences(&path, &preferences).expect("update");
+
+        assert_eq!(
+            read_preferences(&path).expect("read").locale.as_deref(),
+            Some("fr")
+        );
         let _ = fs::remove_dir_all(dir);
     }
 
