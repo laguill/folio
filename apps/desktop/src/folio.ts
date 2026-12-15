@@ -1,6 +1,7 @@
 export const PAGE_FORMAT = "folio.page/2";
 export const PAGE_VERSION = 2;
 export const DEFAULT_INK = "#1b1725";
+export const LOCALE_STORAGE_KEY = "folio.locale";
 
 /** A stylus sample, matching `folio_core::Point`. */
 export type Point = {
@@ -42,7 +43,20 @@ export type Page = {
 export type SavePreferences = {
   /** Null means the shell uses its app-data fallback. */
   defaultFolder: string | null;
+  /** Null means no explicit choice: detect the system language. */
+  locale: string | null;
 };
+
+/** An app-authored failure whose message can be rendered in the active language. */
+export class FolioError extends Error {
+  readonly messageKey: import("./i18n").MessageKey;
+
+  constructor(messageKey: import("./i18n").MessageKey) {
+    super(messageKey);
+    this.name = "FolioError";
+    this.messageKey = messageKey;
+  }
+}
 
 export type UpdateDownloadEvent =
   | { event: "Started"; data: { contentLength?: number } }
@@ -94,7 +108,7 @@ export function newPage(width: number, height: number): Page {
 }
 
 export async function savePage(page: Page, folder?: string | null): Promise<string> {
-  if (!tauri?.core?.invoke) throw new Error("Saving needs the desktop app.");
+  if (!tauri?.core?.invoke) throw new FolioError("errors.saveDesktop");
   return (await tauri.core.invoke("save_page", {
     page,
     folder: folder ?? null,
@@ -102,26 +116,37 @@ export async function savePage(page: Page, folder?: string | null): Promise<stri
 }
 
 export async function loadPage(folder?: string | null): Promise<Page | null> {
-  if (!tauri?.core?.invoke) throw new Error("Reopening needs the desktop app.");
+  if (!tauri?.core?.invoke) throw new FolioError("errors.loadDesktop");
   return (await tauri.core.invoke("load_page", {
     folder: folder ?? null,
   })) as Page | null;
 }
 
-/** Reads the persisted default folder. The web build has no preference store. */
+/** Reads the persisted default folder and locale. The web build uses localStorage. */
 export async function loadPreferences(): Promise<SavePreferences> {
-  if (!tauri?.core?.invoke) return { defaultFolder: null };
+  if (!tauri?.core?.invoke) {
+    return { defaultFolder: null, locale: localStorage.getItem(LOCALE_STORAGE_KEY) };
+  }
   return (await tauri.core.invoke("load_preferences")) as SavePreferences;
 }
 
 /** Persists the default folder, or clears it when `folder` is null. */
 export async function saveDefaultFolder(folder: string | null): Promise<SavePreferences> {
   if (!tauri?.core?.invoke) {
-    throw new Error("Default folders need the desktop app.");
+    throw new FolioError("errors.defaultFolderDesktop");
   }
   return (await tauri.core.invoke("set_default_folder", {
     folder,
   })) as SavePreferences;
+}
+
+/** Persists the locale in the desktop settings file or in the web preview store. */
+export async function saveLocale(locale: "en" | "fr"): Promise<SavePreferences> {
+  if (!tauri?.core?.invoke) {
+    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    return { defaultFolder: null, locale };
+  }
+  return (await tauri.core.invoke("set_locale", { locale })) as SavePreferences;
 }
 
 /**
@@ -133,7 +158,7 @@ export async function checkForUpdates(): Promise<AvailableUpdate | null> {
   const check = tauri?.updater?.check;
   if (!check) {
     if (!isDesktop) return null;
-    throw new Error("Updates are not available in this build.");
+    throw new FolioError("errors.updatesUnavailable");
   }
   const update = await check();
   if (!update) return null;
@@ -150,7 +175,7 @@ export async function checkForUpdates(): Promise<AvailableUpdate | null> {
 /** Opens the native directory picker. Returns null when the user cancels. */
 export async function pickFolder(title: string): Promise<string | null> {
   const open = tauri?.dialog?.open;
-  if (!open) throw new Error("Folder selection needs the desktop app.");
+  if (!open) throw new FolioError("errors.folderPickerDesktop");
   const selected = await open({ directory: true, multiple: false, title });
   if (typeof selected === "string") return selected;
   return Array.isArray(selected) ? (selected[0] ?? null) : null;

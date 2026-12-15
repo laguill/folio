@@ -2,10 +2,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
-afterEach(cleanup);
+const paperState = vi.hoisted(() => ({ instances: 0 }));
 
 vi.mock("./paper", () => ({
   Paper: class {
+    constructor() {
+      paperState.instances += 1;
+    }
     toPage() {
       return {};
     }
@@ -17,6 +20,8 @@ vi.mock("./paper", () => ({
     destroy() {}
   },
 }));
+
+afterEach(cleanup);
 
 describe("App", () => {
   it("shows the ink page and keeps persistence behind the desktop shell", () => {
@@ -50,5 +55,34 @@ describe("App", () => {
     expect(shape).toBeEnabled();
     fireEvent.change(shape, { target: { value: "arrow" } });
     expect(shape).toHaveValue("arrow");
+  });
+
+  it("switches to French, persists the locale and keeps the same canvas", async () => {
+    const instances = paperState.instances;
+    render(<App />);
+    const canvas = screen.getByLabelText("Ink page");
+    expect(paperState.instances).toBe(instances + 1);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
+      target: { value: "fr" },
+    });
+
+    expect(await screen.findByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ouvrir" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mises à jour" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "L’enregistrement et la réouverture nécessitent l’application de bureau.",
+    );
+    expect(screen.getByLabelText("Page d’encre")).toBe(canvas);
+    expect(paperState.instances).toBe(instances + 1);
+    expect(localStorage.getItem("folio.locale")).toBe("fr");
+  });
+
+  it("restores the saved locale on the next launch", async () => {
+    localStorage.setItem("folio.locale", "fr");
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Enregistrer" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Langue" })).toHaveValue("fr");
   });
 });
