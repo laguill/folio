@@ -20,9 +20,24 @@ serde_json = "1"
 tauri = { version = "2", features = [] }
 # Exact versions keep the plugins' dependency graph on the Tauri runtime below.
 tauri-plugin-dialog = "=2.2.0"
+tauri-plugin-global-shortcut = "=2.3.0"
 tauri-plugin-process = "=2.2.0"
 tauri-plugin-updater = "=2.9.0"
+
+# The export command decodes the canvas data URL. Already in the graph through
+# the Tauri updater, so this adds no new licence or build dependency.
+base64 = "0.22.1"
 
 # WebKitGTK drops stylus pressure, so the Linux shell reads evdev directly.
 [target.'cfg(target_os = "linux")'.dependencies]
 folio-pen = { path = "../../../crates/folio-pen" }
+# Preflight the X11 connection before loading the global-hotkey plugin, whose
+# setup error would otherwise abort startup on a Wayland-only session.
+x11rb = { version = "0.13.1", features = ["xkb"] }
+
+# Best-effort exclusion of the overlay from screen capture on Windows.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }

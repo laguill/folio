@@ -31,6 +31,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Folder…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Default folder…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Updates" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Annotate screen" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(
       "Saving and reopening need the desktop app.",
     );
@@ -69,6 +70,7 @@ describe("App", () => {
 
     expect(await screen.findByRole("button", { name: "Enregistrer" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Ouvrir" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Annoter l’écran" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Mises à jour" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(
       "L’enregistrement et la réouverture nécessitent l’application de bureau.",

@@ -74,6 +74,7 @@ type Listen = (
   event: string,
   handler: (event: { payload: PenSample }) => void,
 ) => Promise<() => void>;
+type Emit = (event: string, payload?: unknown) => Promise<void>;
 type OpenDialog = (options: {
   directory?: boolean;
   multiple?: boolean;
@@ -92,7 +93,7 @@ const tauri = (
   globalThis as {
     __TAURI__?: {
       core?: { invoke?: Invoke };
-      event?: { listen?: Listen };
+      event?: { listen?: Listen; emit?: Emit };
       dialog?: { open?: OpenDialog };
       updater?: { check?: CheckForUpdates };
       process?: { relaunch?: Relaunch };
@@ -147,6 +148,15 @@ export async function saveLocale(locale: "en" | "fr"): Promise<SavePreferences> 
     return { defaultFolder: null, locale };
   }
   return (await tauri.core.invoke("set_locale", { locale })) as SavePreferences;
+}
+
+/** Keeps the overlay's independent webview on the language chosen in the shell. */
+export async function emitLocaleChanged(locale: "en" | "fr"): Promise<void> {
+  try {
+    await tauri?.event?.emit?.("locale-changed", locale);
+  } catch {
+    // Locale synchronization is best-effort; the overlay also reads preferences.
+  }
 }
 
 /**

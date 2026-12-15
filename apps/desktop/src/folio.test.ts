@@ -23,7 +23,8 @@ describe("locale preferences", () => {
       .fn()
       .mockResolvedValueOnce({ defaultFolder: "D:\\Notes", locale: "fr" })
       .mockResolvedValueOnce({ defaultFolder: "D:\\Notes", locale: "en" });
-    vi.stubGlobal("__TAURI__", { core: { invoke } });
+    const emit = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("__TAURI__", { core: { invoke }, event: { emit } });
     vi.resetModules();
 
     const desktop = await import("./folio");
@@ -38,5 +39,8 @@ describe("locale preferences", () => {
       locale: "en",
     });
     expect(invoke).toHaveBeenNthCalledWith(2, "set_locale", { locale: "en" });
+
+    await desktop.emitLocaleChanged("fr");
+    expect(emit).toHaveBeenCalledWith("locale-changed", "fr");
   });
 });

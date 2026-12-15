@@ -1,0 +1,6 @@
+{
+  "identifier": "overlay",
+  "description": "Screen annotation overlay window.",
+  "windows": ["overlay"],
+  "permissions": ["core:default", "dialog:allow-save"]
+}

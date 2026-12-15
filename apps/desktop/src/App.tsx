@@ -7,6 +7,7 @@ import {
   type AvailableUpdate,
   checkForUpdates,
   DEFAULT_INK,
+  emitLocaleChanged,
   FolioError,
   isDesktop,
   loadPage,
@@ -19,6 +20,7 @@ import {
   watchEnabled,
 } from "./folio";
 import { i18n, isLocale, type Locale, resolveLocale } from "./i18n";
+import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
 import { Paper } from "./paper";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
@@ -131,6 +133,14 @@ export function App() {
     }
   }
 
+  async function annotateScreen() {
+    try {
+      await toggleOverlay();
+    } catch (error) {
+      setStatus(errorStatus(error));
+    }
+  }
+
   async function open() {
     if (!paperRef.current) return;
     try {
@@ -204,6 +214,7 @@ export function App() {
   async function changeLocale(locale: Locale) {
     localeTouchedRef.current = true;
     await i18n.changeLanguage(locale);
+    void emitLocaleChanged(locale);
     try {
       await saveLocale(locale);
     } catch (error) {
@@ -279,6 +290,14 @@ export function App() {
           </div>
         </div>
         <div className="actions">
+          <button
+            type="button"
+            onClick={() => void annotateScreen()}
+            disabled={!overlayAvailable}
+            title={t("actions.annotateHint", { shortcut: "Ctrl+Shift+A" })}
+          >
+            {t("actions.annotate")}
+          </button>
           <select
             aria-label={t("language.label")}
             title={t("language.label")}
