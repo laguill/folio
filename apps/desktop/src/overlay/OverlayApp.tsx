@@ -64,6 +64,7 @@ export function OverlayApp() {
   const canvasElement = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<AnnotationCanvas | null>(null);
   const persistRef = useRef(false);
+  const localeEventReceived = useRef(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [snapshot, setSnapshot] = useState<HistorySnapshot>(EMPTY_SNAPSHOT);
   const [mode, setMode] = useState<OverlayMode>("drawing");
@@ -114,13 +115,14 @@ export function OverlayApp() {
 
     void loadPreferences()
       .then((preferences) => {
-        if (!disposed) applyLocale(preferences.locale);
+        if (!disposed && !localeEventReceived.current) applyLocale(preferences.locale);
       })
       .catch(() => {
         // The system language remains a safe fallback.
       });
 
     void onLocaleChanged((locale) => {
+      localeEventReceived.current = true;
       if (!disposed) applyLocale(locale);
     })
       .then((unlisten) => {
@@ -130,7 +132,9 @@ export function OverlayApp() {
       .catch(() => {});
 
     function storage(event: StorageEvent) {
-      if (event.key === LOCALE_STORAGE_KEY) applyLocale(event.newValue);
+      if (event.key !== LOCALE_STORAGE_KEY) return;
+      localeEventReceived.current = true;
+      applyLocale(event.newValue);
     }
     window.addEventListener("storage", storage);
 
