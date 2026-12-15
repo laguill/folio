@@ -23,7 +23,8 @@ The overlay is **off by default**, **ephemeral by default**, and **recordable by
 | Hide the overlay | `Escape` |
 
 The overlay opens in drawing mode every time it is shown. That prevents a hidden click-through
-window from trapping the pointer. The mode is visible in the toolbar and in the status line.
+window from trapping the pointer. The mode is visible in the toolbar and in the status line. The
+overlay follows the language selected in the notebook, including its native export dialog.
 
 `Ctrl` means `CommandOrControl` in the shortcut registration. The build targets Linux and Windows,
 so the documented shortcut is `Ctrl`; macOS is not supported.

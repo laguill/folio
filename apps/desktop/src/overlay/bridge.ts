@@ -1,4 +1,5 @@
 import type { AnnotationSession } from "../annotation-format";
+import { FolioError } from "../folio";
 
 export type OverlayMode = "drawing" | "click-through";
 
@@ -65,7 +66,7 @@ const browserInfo: OverlayInfo = {
 
 function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!tauri?.core?.invoke) {
-    return Promise.reject(new Error("Screen annotation needs the desktop app."));
+    return Promise.reject(new FolioError("errors.annotationDesktop"));
   }
   return tauri.core.invoke(command, args) as Promise<T>;
 }
@@ -121,13 +122,13 @@ export async function exportAnnotations(
 }
 
 /** Opens the native PNG save dialog. Returns null when the user cancels. */
-export async function pickExportPath(): Promise<string | null> {
+export async function pickExportPath(title: string, filterName: string): Promise<string | null> {
   const save = tauri?.dialog?.save;
-  if (!save) throw new Error("Export needs the desktop app.");
+  if (!save) throw new FolioError("errors.annotationExportDesktop");
   return save({
-    title: "Export annotations",
+    title,
     defaultPath: "folio-annotations.png",
-    filters: [{ name: "PNG image", extensions: ["png"] }],
+    filters: [{ name: filterName, extensions: ["png"] }],
   });
 }
 
@@ -143,4 +144,12 @@ export async function onOverlayVisibility(
   const listen = tauri?.event?.listen;
   if (!listen) return () => {};
   return listen<boolean>("overlay-visibility", (event) => handler(event.payload));
+}
+
+export async function onLocaleChanged(
+  handler: (locale: string | null) => void,
+): Promise<() => void> {
+  const listen = tauri?.event?.listen;
+  if (!listen) return () => {};
+  return listen<string | null>("locale-changed", (event) => handler(event.payload));
 }

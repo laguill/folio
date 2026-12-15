@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnnotationSession } from "../annotation-format";
+import { i18n } from "../i18n";
 import type { OverlayInfo, OverlayMode } from "./bridge";
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   pickExportPath: vi.fn(),
   hideOverlay: vi.fn(),
   onOverlayMode: vi.fn(),
+  onLocaleChanged: vi.fn(),
   modeHandler: null as null | ((mode: OverlayMode) => void),
 }));
 
@@ -29,6 +31,7 @@ vi.mock("./bridge", () => ({
   pickExportPath: mocks.pickExportPath,
   hideOverlay: mocks.hideOverlay,
   onOverlayMode: mocks.onOverlayMode,
+  onLocaleChanged: mocks.onLocaleChanged,
 }));
 
 import { OverlayApp } from "./OverlayApp";
@@ -122,6 +125,7 @@ beforeEach(() => {
     mocks.modeHandler = handler;
     return () => {};
   });
+  mocks.onLocaleChanged.mockResolvedValue(() => {});
 });
 
 afterEach(() => {
@@ -143,6 +147,21 @@ describe("OverlayApp", () => {
     expect(mocks.loadAnnotationSession).not.toHaveBeenCalled();
   });
 
+  it("renders the overlay and its status in French", async () => {
+    localStorage.setItem("folio.locale", "fr");
+    await i18n.changeLanguage("fr");
+    render(<OverlayApp />);
+
+    expect(await screen.findByRole("button", { name: "Mode dessin" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("toolbar", { name: "Outils d’annotation d’écran" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Conserver les annotations")).not.toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Dessinez sur n’importe quel écran. Les annotations sont temporaires.",
+    );
+  });
+
   it("restores a persisted session and clears it as one undoable action", async () => {
     mocks.getOverlayInfo.mockResolvedValue(info({ persist: true }));
     mocks.loadAnnotationSession.mockResolvedValue(session());
@@ -158,7 +177,7 @@ describe("OverlayApp", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getByRole("button", { name: "Export PNG + JSON" })).toBeEnabled();
-    expect(mocks.saveAnnotationSession).toHaveBeenCalled();
+    await waitFor(() => expect(mocks.saveAnnotationSession).toHaveBeenCalled());
   });
 
   it("toggles drawing and click-through through the native command", async () => {

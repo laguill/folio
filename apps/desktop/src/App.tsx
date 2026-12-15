@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { BackgroundBeams } from "./components/ui/background-beams";
 import { HoverBorderGradient } from "./components/ui/hover-border-gradient";
 import { UpdateCard } from "./components/update-card";
@@ -6,28 +7,33 @@ import {
   type AvailableUpdate,
   checkForUpdates,
   DEFAULT_INK,
+  emitLocaleChanged,
+  FolioError,
   isDesktop,
   loadPage,
   loadPreferences,
   pickFolder,
   saveDefaultFolder,
+  saveLocale,
   savePage,
   type UpdateDownloadEvent,
   watchEnabled,
 } from "./folio";
+import { i18n, isLocale, type Locale, resolveLocale } from "./i18n";
 import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
 import { Paper } from "./paper";
-import { type DrawnShape, SHAPE_LABELS, type ShapeKind } from "./shapes";
+import type { DrawnShape, ShapeKind } from "./shapes";
+import { renderStatus, type StatusMessage } from "./status";
 
 const COLORS = [
-  { name: "Ink", value: "#1b1725" },
-  { name: "Red", value: "#dc2626" },
-  { name: "Orange", value: "#ea580c" },
-  { name: "Green", value: "#15803d" },
-  { name: "Blue", value: "#2563eb" },
-  { name: "Violet", value: "#7c3aed" },
-  { name: "Pink", value: "#db2777" },
-];
+  { id: "ink", value: "#1b1725" },
+  { id: "red", value: "#dc2626" },
+  { id: "orange", value: "#ea580c" },
+  { id: "green", value: "#15803d" },
+  { id: "blue", value: "#2563eb" },
+  { id: "violet", value: "#7c3aed" },
+  { id: "pink", value: "#db2777" },
+] as const;
 
 const SHAPES: ShapeKind[] = [
   "auto",
@@ -40,14 +46,19 @@ const SHAPES: ShapeKind[] = [
   "arrow",
 ];
 
-function shapeName(shape: ShapeKind): string {
-  return shape === "auto" ? "Automatic" : SHAPE_LABELS[shape];
+function errorStatus(error: unknown): StatusMessage {
+  if (error instanceof FolioError) {
+    return { kind: "key", key: error.messageKey };
+  }
+  return { kind: "raw", text: error instanceof Error ? error.message : String(error) };
 }
 
 export function App() {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paperRef = useRef<Paper | null>(null);
-  const [status, setStatus] = useState("Blank page. Draw with the stylus.");
+  const localeTouchedRef = useRef(false);
+  const [status, setStatus] = useState<StatusMessage>({ kind: "key", key: "status.blank" });
   const [color, setColor] = useState(DEFAULT_INK);
   const [shapeMode, setShapeMode] = useState(false);
   const [shape, setShape] = useState<ShapeKind>("auto");
@@ -62,20 +73,32 @@ export function App() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const paper = new Paper(canvas, (recognized: DrawnShape | null) => {
-      setStatus(recognized ? `${SHAPE_LABELS[recognized]} recognised.` : "Freehand stroke kept.");
+      setStatus(
+        recognized
+          ? { kind: "shape", shape: recognized }
+          : { kind: "key", key: "status.freehandKept" },
+      );
     });
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
-      if (enabled) setStatus("Watch mode: each stroke is printed and saved.");
+      if (enabled) setStatus({ kind: "key", key: "status.watch" });
     });
     void loadPreferences()
       .then((preferences) => {
         setDefaultFolder(preferences.defaultFolder);
         setFolder(preferences.defaultFolder);
         paper.setFolder(preferences.defaultFolder);
+        if (localeTouchedRef.current) return;
+        const locale = resolveLocale(
+          preferences.locale,
+          typeof navigator === "undefined" ? undefined : navigator.languages,
+        );
+        if (locale !== i18n.resolvedLanguage) {
+          void i18n.changeLanguage(locale);
+        }
       })
       .catch((error: unknown) => {
-        setStatus(error instanceof Error ? error.message : String(error));
+        setStatus(errorStatus(error));
       });
     return () => {
       paper.destroy();
@@ -89,7 +112,11 @@ export function App() {
       .then((available) => {
         if (!available) return;
         setUpdate(available);
-        setStatus(`Folio ${available.version} is available.`);
+        setStatus({
+          kind: "key",
+          key: "status.updateAvailable",
+          values: { version: available.version },
+        });
       })
       .catch(() => {
         // An offline launch must not interrupt writing.
@@ -99,9 +126,10 @@ export function App() {
   async function save() {
     if (!paperRef.current) return;
     try {
-      setStatus(`Saved ${await savePage(paperRef.current.toPage(), folder)}`);
+      const path = await savePage(paperRef.current.toPage(), folder);
+      setStatus({ kind: "key", key: "status.saved", values: { path } });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
     }
   }
 
@@ -109,7 +137,7 @@ export function App() {
     try {
       await toggleOverlay();
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
     }
   }
 
@@ -118,13 +146,17 @@ export function App() {
     try {
       const page = await loadPage(folder);
       if (!page) {
-        setStatus("No saved page yet.");
+        setStatus({ kind: "key", key: "status.noPage" });
         return;
       }
       paperRef.current.setPage(page);
-      setStatus(`Opened ${page.strokes.length} stroke(s).`);
+      setStatus({
+        kind: "key",
+        key: "status.opened",
+        values: { count: page.strokes.length },
+      });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
     }
   }
 
@@ -137,11 +169,7 @@ export function App() {
     const enabled = !shapeMode;
     setShapeMode(enabled);
     paperRef.current?.setShapeMode(enabled);
-    setStatus(
-      enabled
-        ? "Shape mode: sketch a square, rectangle, circle, ellipse, triangle, line or arrow."
-        : "Freehand drawing.",
-    );
+    setStatus({ kind: "key", key: enabled ? "status.shapeMode" : "status.freehand" });
   }
 
   function chooseShape(value: ShapeKind) {
@@ -151,27 +179,46 @@ export function App() {
 
   async function chooseSessionFolder() {
     try {
-      const selected = await pickFolder("Choose the working folder");
+      const selected = await pickFolder(t("dialogs.workingFolder"));
       if (!selected) return;
       setFolder(selected);
       paperRef.current?.setFolder(selected);
-      setStatus(`Working folder: ${selected}`);
+      setStatus({ kind: "key", key: "status.workingFolder", values: { folder: selected } });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
     }
   }
 
   async function chooseDefaultFolder() {
     try {
-      const selected = await pickFolder("Choose the default folder");
+      const selected = await pickFolder(t("dialogs.defaultFolder"));
       if (!selected) return;
       const preferences = await saveDefaultFolder(selected);
       setDefaultFolder(preferences.defaultFolder);
       setFolder(preferences.defaultFolder);
       paperRef.current?.setFolder(preferences.defaultFolder);
-      setStatus(`Default folder: ${preferences.defaultFolder ?? "app folder"}`);
+      setStatus(
+        preferences.defaultFolder
+          ? {
+              kind: "key",
+              key: "status.defaultFolder",
+              values: { folder: preferences.defaultFolder },
+            }
+          : { kind: "key", key: "status.defaultFolderApp" },
+      );
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
+    }
+  }
+
+  async function changeLocale(locale: Locale) {
+    localeTouchedRef.current = true;
+    await i18n.changeLanguage(locale);
+    void emitLocaleChanged(locale);
+    try {
+      await saveLocale(locale);
+    } catch (error) {
+      setStatus(errorStatus(error));
     }
   }
 
@@ -180,13 +227,17 @@ export function App() {
     try {
       const available = await checkForUpdates();
       if (!available) {
-        setStatus("Folio is up to date.");
+        setStatus({ kind: "key", key: "status.upToDate" });
         return;
       }
       setUpdate(available);
-      setStatus(`Folio ${available.version} is available.`);
+      setStatus({
+        kind: "key",
+        key: "status.updateAvailable",
+        values: { version: available.version },
+      });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
     } finally {
       setUpdateChecking(false);
     }
@@ -211,16 +262,19 @@ export function App() {
           setUpdateProgress(100);
         }
       });
-      setStatus(`Folio ${update.version} installed. Restarting…`);
+      setStatus({ kind: "key", key: "status.installed", values: { version: update.version } });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setStatus(errorStatus(error));
       setUpdateBusy(false);
       setUpdateProgress(null);
     }
   }
 
-  const folderLabel = folder ?? "App folder";
-  const defaultLabel = defaultFolder ? `Default: ${defaultFolder}` : "No default folder";
+  const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
+  const folderLabel = folder ?? t("folders.app");
+  const defaultLabel = defaultFolder
+    ? t("folders.defaultLabel", { folder: defaultFolder })
+    : t("folders.noDefault");
 
   return (
     <main className="app">
@@ -232,7 +286,7 @@ export function App() {
           </span>
           <div>
             <p className="eyebrow">Folio</p>
-            <p className="tagline">Write at the speed of thought</p>
+            <p className="tagline">{t("app.tagline")}</p>
           </div>
         </div>
         <div className="actions">
@@ -240,12 +294,21 @@ export function App() {
             type="button"
             onClick={() => void annotateScreen()}
             disabled={!overlayAvailable}
-            title="Draw above other applications (Ctrl+Shift+A)"
+            title={t("actions.annotateHint", { shortcut: "Ctrl+Shift+A" })}
           >
-            Annotate screen
+            {t("actions.annotate")}
           </button>
+          <select
+            aria-label={t("language.label")}
+            title={t("language.label")}
+            value={locale}
+            onChange={(event) => void changeLocale(event.target.value as Locale)}
+          >
+            <option value="en">{t("language.english")}</option>
+            <option value="fr">{t("language.french")}</option>
+          </select>
           <button type="button" onClick={open} disabled={!isDesktop}>
-            Open
+            {t("actions.open")}
           </button>
           <HoverBorderGradient
             className="primary-action__label"
@@ -253,22 +316,22 @@ export function App() {
             onClick={save}
             disabled={!isDesktop}
           >
-            Save
+            {t("actions.save")}
           </HoverBorderGradient>
           <button
             type="button"
             onClick={checkUpdates}
             disabled={!isDesktop || updateChecking}
-            title="Check the release feed for a newer Folio"
+            title={t("actions.updatesHint")}
           >
-            {updateChecking ? "Checking…" : "Updates"}
+            {updateChecking ? t("actions.checking") : t("actions.updates")}
           </button>
         </div>
       </header>
-      <div className="toolbar" role="toolbar" aria-label="Drawing tools">
+      <div className="toolbar" role="toolbar" aria-label={t("toolbar.label")}>
         <div className="tool-group">
           <span className="tool-label" id="ink-label">
-            Ink
+            {t("toolbar.ink")}
           </span>
           <fieldset className="swatches" aria-labelledby="ink-label">
             {COLORS.map((swatch) => (
@@ -277,17 +340,17 @@ export function App() {
                 type="button"
                 className="swatch"
                 style={{ backgroundColor: swatch.value }}
-                aria-label={swatch.name}
+                aria-label={t(`colors.${swatch.id}`)}
                 aria-pressed={color === swatch.value}
-                title={swatch.name}
+                title={t(`colors.${swatch.id}`)}
                 onClick={() => chooseColor(swatch.value)}
               />
             ))}
             <input
               className="color-picker"
               type="color"
-              aria-label="Custom ink colour"
-              title="Custom ink colour"
+              aria-label={t("toolbar.customColor")}
+              title={t("toolbar.customColor")}
               value={color}
               onChange={(event) => chooseColor(event.target.value)}
             />
@@ -297,20 +360,22 @@ export function App() {
           <button
             type="button"
             aria-pressed={shapeMode}
-            title="Replace a freehand sketch by a clean shape on pen-up"
+            title={t("toolbar.shapeHint")}
             onClick={toggleShapes}
           >
-            Shapes: {shapeMode ? "on" : "off"}
+            {t("toolbar.shapes", {
+              state: shapeMode ? t("toolbar.on") : t("toolbar.off"),
+            })}
           </button>
           <select
-            aria-label="Shape"
+            aria-label={t("toolbar.shape")}
             value={shape}
             disabled={!shapeMode}
             onChange={(event) => chooseShape(event.target.value as ShapeKind)}
           >
             {SHAPES.map((item) => (
               <option key={item} value={item}>
-                {shapeName(item)}
+                {t(`shapes.${item}`)}
               </option>
             ))}
           </select>
@@ -320,17 +385,17 @@ export function App() {
             type="button"
             onClick={chooseSessionFolder}
             disabled={!isDesktop}
-            title="Choose the folder used by Open and Save for this session"
+            title={t("toolbar.sessionFolderTitle")}
           >
-            Folder…
+            {t("toolbar.sessionFolder")}
           </button>
           <button
             type="button"
             onClick={chooseDefaultFolder}
             disabled={!isDesktop}
-            title="Choose the folder used on every launch"
+            title={t("toolbar.defaultFolderTitle")}
           >
-            Default folder…
+            {t("toolbar.defaultFolder")}
           </button>
           <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
             {folderLabel}
@@ -347,10 +412,10 @@ export function App() {
         />
       )}
       <div className="paper-shell">
-        <canvas ref={canvasRef} className="paper" aria-label="Ink page" />
+        <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
       </div>
       <p className="status" role="status">
-        {isDesktop ? status : "Saving and reopening need the desktop app."}
+        {isDesktop ? renderStatus(status, t) : t("status.desktopOnly")}
       </p>
     </main>
   );

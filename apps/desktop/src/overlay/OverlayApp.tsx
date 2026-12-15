@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { FolioError, LOCALE_STORAGE_KEY, loadPreferences } from "../folio";
+import { i18n, resolveLocale } from "../i18n";
+import { renderStatus, type StatusMessage } from "../status";
 import {
   type ExportResult,
   exportAnnotations,
@@ -7,6 +11,7 @@ import {
   loadAnnotationSession,
   type OverlayInfo,
   type OverlayMode,
+  onLocaleChanged,
   onOverlayMode,
   overlayAvailable,
   pickExportPath,
@@ -19,15 +24,15 @@ import { AnnotationCanvas, OVERLAY_DEFAULT_INK } from "./canvas";
 import type { HistorySnapshot } from "./history";
 
 const COLORS = [
-  { name: "Red", value: "#dc2626" },
-  { name: "Orange", value: "#ea580c" },
-  { name: "Green", value: "#15803d" },
-  { name: "Blue", value: "#2563eb" },
-  { name: "Violet", value: "#7c3aed" },
-  { name: "Pink", value: "#db2777" },
-  { name: "White", value: "#ffffff" },
-  { name: "Black", value: "#1b1725" },
-];
+  { id: "red", value: "#dc2626" },
+  { id: "orange", value: "#ea580c" },
+  { id: "green", value: "#15803d" },
+  { id: "blue", value: "#2563eb" },
+  { id: "violet", value: "#7c3aed" },
+  { id: "pink", value: "#db2777" },
+  { id: "white", value: "#ffffff" },
+  { id: "black", value: "#1b1725" },
+] as const;
 
 const EMPTY_SNAPSHOT: HistorySnapshot = {
   strokes: [],
@@ -47,27 +52,42 @@ const FALLBACK_INFO: OverlayInfo = {
   shortcutErrors: [],
 };
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function errorStatus(error: unknown): StatusMessage {
+  if (error instanceof FolioError) {
+    return { kind: "key", key: error.messageKey };
+  }
+  return { kind: "raw", text: error instanceof Error ? error.message : String(error) };
 }
 
 export function OverlayApp() {
+  const { t } = useTranslation();
   const canvasElement = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<AnnotationCanvas | null>(null);
   const persistRef = useRef(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [snapshot, setSnapshot] = useState<HistorySnapshot>(EMPTY_SNAPSHOT);
   const [mode, setMode] = useState<OverlayMode>("drawing");
   const [info, setInfo] = useState<OverlayInfo>(FALLBACK_INFO);
   const [persist, setPersist] = useState(false);
+  const [persistenceBusy, setPersistenceBusy] = useState(false);
   const [excludeFromCapture, setExcludeFromCapture] = useState(false);
   const [color, setColor] = useState(OVERLAY_DEFAULT_INK);
-  const [status, setStatus] = useState("Draw on any screen. Annotations are temporary.");
+  const [status, setStatus] = useState<StatusMessage>({
+    kind: "key",
+    key: "overlay.status.initial",
+  });
 
   const persistSnapshot = useCallback(() => {
     if (!persistRef.current || !canvas.current) return;
-    void saveAnnotationSession(canvas.current.toSession()).catch((error: unknown) => {
-      setStatus(message(error));
-    });
+    const session = canvas.current.toSession();
+    saveQueue.current = saveQueue.current
+      .then(async () => {
+        if (!persistRef.current) return;
+        await saveAnnotationSession(session);
+      })
+      .catch((error: unknown) => {
+        setStatus(errorStatus(error));
+      });
   }, []);
 
   useEffect(() => {
@@ -82,35 +102,79 @@ export function OverlayApp() {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
 
+    function applyLocale(saved: string | null | undefined) {
+      const locale = resolveLocale(
+        saved,
+        typeof navigator === "undefined" ? undefined : navigator.languages,
+      );
+      if (locale !== i18n.resolvedLanguage) {
+        void i18n.changeLanguage(locale);
+      }
+    }
+
+    void loadPreferences()
+      .then((preferences) => {
+        if (!disposed) applyLocale(preferences.locale);
+      })
+      .catch(() => {
+        // The system language remains a safe fallback.
+      });
+
+    void onLocaleChanged((locale) => {
+      if (!disposed) applyLocale(locale);
+    })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      })
+      .catch(() => {});
+
+    function storage(event: StorageEvent) {
+      if (event.key === LOCALE_STORAGE_KEY) applyLocale(event.newValue);
+    }
+    window.addEventListener("storage", storage);
+
     void getOverlayInfo()
       .then(async (current) => {
         if (disposed) return;
         setInfo(current);
         setMode(current.mode);
         surface.setMode(current.mode);
-        persistRef.current = current.persist;
         setPersist(current.persist);
         setExcludeFromCapture(current.excludeFromCapture);
         if (current.shortcutErrors.length > 0) {
-          setStatus(`Shortcut unavailable: ${current.shortcutErrors.join("; ")}`);
+          setStatus({
+            kind: "key",
+            key: "overlay.status.shortcutUnavailable",
+            values: { errors: current.shortcutErrors.join("; ") },
+          });
         }
-        if (!current.persist) return;
+        if (!current.persist) {
+          persistRef.current = false;
+          return;
+        }
         try {
           const session = await loadAnnotationSession();
-          if (!disposed && session) surface.loadSession(session);
+          if (disposed) return;
+          if (session) surface.loadSession(session);
         } catch (error) {
-          if (!disposed) setStatus(message(error));
+          if (!disposed) setStatus(errorStatus(error));
+        } finally {
+          if (!disposed) persistRef.current = true;
         }
       })
       .catch((error: unknown) => {
-        if (!disposed) setStatus(message(error));
+        if (!disposed) setStatus(errorStatus(error));
       });
 
     void onOverlayMode((next) => {
       if (disposed) return;
       setMode(next);
       surface.setMode(next);
-      setStatus(next === "drawing" ? "Drawing mode." : "Click-through mode.");
+      setStatus({
+        kind: "key",
+        key: next === "drawing" ? "overlay.status.drawing" : "overlay.status.clickThrough",
+      });
     })
       .then((unlisten) => {
         if (disposed) unlisten();
@@ -130,7 +194,7 @@ export function OverlayApp() {
         surface.redo();
       } else if (key === "escape" && overlayAvailable) {
         event.preventDefault();
-        void hideOverlay().catch((error: unknown) => setStatus(message(error)));
+        void hideOverlay().catch((error: unknown) => setStatus(errorStatus(error)));
       }
     }
 
@@ -138,6 +202,7 @@ export function OverlayApp() {
     return () => {
       disposed = true;
       window.removeEventListener("keydown", keydown);
+      window.removeEventListener("storage", storage);
       for (const unlisten of unlisteners) unlisten();
       surface.destroy();
       canvas.current = null;
@@ -151,21 +216,31 @@ export function OverlayApp() {
 
   async function toggleMode() {
     const next: OverlayMode = mode === "drawing" ? "click-through" : "drawing";
+    const statusKey = next === "drawing" ? "overlay.status.drawing" : "overlay.status.clickThrough";
     if (!overlayAvailable) {
       setMode(next);
       canvas.current?.setMode(next);
+      setStatus({ kind: "key", key: statusKey });
       return;
     }
     try {
       await setOverlayMode(next);
+      setMode(next);
+      canvas.current?.setMode(next);
+      setStatus({ kind: "key", key: statusKey });
     } catch (error) {
-      setStatus(message(error));
+      setStatus(errorStatus(error));
     }
   }
 
   async function togglePersistence() {
+    if (persistenceBusy) return;
     const next = !persistRef.current;
+    const previous = persistRef.current;
+    setPersistenceBusy(true);
+    if (!next) persistRef.current = false;
     try {
+      if (!next) await saveQueue.current;
       const preferences = await setAnnotationPersistence(
         next,
         next ? (canvas.current?.toSession() ?? null) : null,
@@ -173,13 +248,20 @@ export function OverlayApp() {
       persistRef.current = preferences.annotations.persist;
       setPersist(preferences.annotations.persist);
       setExcludeFromCapture(preferences.annotations.excludeFromCapture);
-      setStatus(
-        preferences.annotations.persist
-          ? "Annotations will be restored after a restart."
-          : "Annotations are temporary again; the stored session was removed.",
-      );
+      setStatus({
+        kind: "key",
+        key: preferences.annotations.persist
+          ? "overlay.status.restored"
+          : "overlay.status.temporary",
+      });
+      if (preferences.annotations.persist) persistSnapshot();
     } catch (error) {
-      setStatus(message(error));
+      persistRef.current = previous;
+      setPersist(previous);
+      setStatus(errorStatus(error));
+      if (previous) persistSnapshot();
+    } finally {
+      setPersistenceBusy(false);
     }
   }
 
@@ -188,13 +270,12 @@ export function OverlayApp() {
     try {
       await setCaptureExclusion(next);
       setExcludeFromCapture(next);
-      setStatus(
-        next
-          ? "Windows was asked to omit the overlay from screen capture."
-          : "The overlay is recordable again.",
-      );
+      setStatus({
+        kind: "key",
+        key: next ? "overlay.status.captureExcluded" : "overlay.status.recordable",
+      });
     } catch (error) {
-      setStatus(message(error));
+      setStatus(errorStatus(error));
     }
   }
 
@@ -202,22 +283,26 @@ export function OverlayApp() {
     const surface = canvas.current;
     if (!surface || surface.snapshot().strokeCount === 0) return;
     try {
-      const path = await pickExportPath();
+      const path = await pickExportPath(t("dialogs.exportAnnotations"), t("dialogs.pngImage"));
       if (!path) return;
       const result: ExportResult = await exportAnnotations(
         path,
         surface.toPngDataUrl(),
         surface.toSession(),
       );
-      setStatus(`Exported ${result.pngPath} and ${result.jsonPath}`);
+      setStatus({
+        kind: "key",
+        key: "overlay.status.exported",
+        values: { pngPath: result.pngPath, jsonPath: result.jsonPath },
+      });
     } catch (error) {
-      setStatus(message(error));
+      setStatus(errorStatus(error));
     }
   }
 
   function clear() {
     if (canvas.current?.clear()) {
-      setStatus("Annotations cleared. Undo restores them.");
+      setStatus({ kind: "key", key: "overlay.status.cleared" });
     }
   }
 
@@ -225,98 +310,95 @@ export function OverlayApp() {
 
   return (
     <main className="overlay-root">
-      <canvas
-        ref={canvasElement}
-        className="overlay-canvas"
-        aria-label="Screen annotation canvas"
-      />
-      <div className="overlay-toolbar" role="toolbar" aria-label="Screen annotation tools">
+      <canvas ref={canvasElement} className="overlay-canvas" aria-label={t("overlay.canvas")} />
+      <div className="overlay-toolbar" role="toolbar" aria-label={t("overlay.toolbar")}>
         <div className="overlay-group">
           <button
             type="button"
             aria-pressed={!drawing}
-            title={`Switch between drawing and click-through (${info.shortcuts.toggleMode})`}
+            title={t("overlay.toggleModeHint", { shortcut: info.shortcuts.toggleMode })}
             onClick={() => void toggleMode()}
           >
-            {drawing ? "Drawing mode" : "Click-through mode"}
+            {drawing ? t("overlay.drawingMode") : t("overlay.clickThroughMode")}
           </button>
           <span className="overlay-hint">{info.shortcuts.toggleMode}</span>
         </div>
         <div className="overlay-group">
           <button
             type="button"
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
+            aria-label={t("overlay.undo")}
+            title={t("overlay.undoHint")}
             disabled={!snapshot.canUndo}
             onClick={() => canvas.current?.undo()}
           >
-            Undo
+            {t("overlay.undo")}
           </button>
           <button
             type="button"
-            aria-label="Redo"
-            title="Redo (Ctrl+Shift+Z)"
+            aria-label={t("overlay.redo")}
+            title={t("overlay.redoHint")}
             disabled={!snapshot.canRedo}
             onClick={() => canvas.current?.redo()}
           >
-            Redo
+            {t("overlay.redo")}
           </button>
           <button
             type="button"
-            aria-label="Clear annotations"
+            aria-label={t("overlay.clear")}
             disabled={snapshot.strokeCount === 0}
             onClick={clear}
           >
-            Clear
+            {t("overlay.clearShort")}
           </button>
         </div>
-        <fieldset className="overlay-group overlay-swatches" aria-label="Annotation ink">
+        <fieldset className="overlay-group overlay-swatches" aria-label={t("overlay.ink")}>
           {COLORS.map((swatch) => (
             <button
               key={swatch.value}
               type="button"
               className="overlay-swatch"
               style={{ backgroundColor: swatch.value }}
-              aria-label={swatch.name}
+              aria-label={t(`colors.${swatch.id}`)}
               aria-pressed={color === swatch.value}
-              title={swatch.name}
+              title={t(`colors.${swatch.id}`)}
               onClick={() => chooseColor(swatch.value)}
             />
           ))}
           <input
             className="overlay-color"
             type="color"
-            aria-label="Custom annotation colour"
+            aria-label={t("overlay.customColor")}
             value={color}
             onChange={(event) => chooseColor(event.target.value)}
           />
         </fieldset>
         <div className="overlay-group">
-          <label className="overlay-check" title="Restore this session after a restart">
+          <label className="overlay-check" title={t("overlay.persistHint")}>
             <input
               type="checkbox"
-              aria-label="Persist annotations"
+              aria-label={t("overlay.persist")}
               checked={persist}
+              disabled={persistenceBusy}
               onChange={() => void togglePersistence()}
             />
-            Persist
+            {t("overlay.persist")}
           </label>
           <label
             className="overlay-check"
             title={
               info.captureExclusionSupported
-                ? "Ask Windows to omit the overlay from screen capture"
-                : "Capture exclusion is only available on Windows"
+                ? t("overlay.excludeSupportedHint")
+                : t("overlay.excludeUnsupportedHint")
             }
           >
             <input
               type="checkbox"
-              aria-label="Exclude from screen capture"
+              aria-label={t("overlay.exclude")}
               checked={excludeFromCapture}
               disabled={!info.captureExclusionSupported}
               onChange={() => void toggleCaptureExclusion()}
             />
-            Exclude from capture
+            {t("overlay.exclude")}
           </label>
         </div>
         <div className="overlay-group">
@@ -325,15 +407,15 @@ export function OverlayApp() {
             disabled={snapshot.strokeCount === 0 || !overlayAvailable}
             onClick={() => void exportNow()}
           >
-            Export PNG + JSON
+            {t("overlay.export")}
           </button>
           <button type="button" onClick={() => void hideOverlay()} disabled={!overlayAvailable}>
-            Hide
+            {t("overlay.hide")}
           </button>
         </div>
       </div>
       <p className="overlay-status" role="status">
-        {overlayAvailable ? status : "Screen annotation needs the desktop app."}
+        {overlayAvailable ? renderStatus(status, t) : t("overlay.status.desktopOnly")}
       </p>
     </main>
   );

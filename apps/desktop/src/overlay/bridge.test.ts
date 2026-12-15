@@ -60,9 +60,12 @@ describe("overlay bridge", () => {
     vi.resetModules();
     const bridge = await import("./bridge");
 
-    await expect(bridge.pickExportPath()).resolves.toBe("/tmp/chosen.png");
+    await expect(bridge.pickExportPath("Export annotations", "PNG image")).resolves.toBe(
+      "/tmp/chosen.png",
+    );
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
+        title: "Export annotations",
         defaultPath: "folio-annotations.png",
         filters: [{ name: "PNG image", extensions: ["png"] }],
       }),
@@ -85,5 +88,21 @@ describe("overlay bridge", () => {
     expect(listen).toHaveBeenCalledWith("overlay-mode", expect.any(Function));
     expect(modes).toEqual(["click-through"]);
     expect(stop).toBe(unlisten);
+  });
+
+  it("subscribes to locale changes from the notebook", async () => {
+    const listen = vi.fn().mockImplementation(async (_event, handler) => {
+      handler({ payload: "fr" });
+      return () => {};
+    });
+    vi.stubGlobal("__TAURI__", { core: { invoke: vi.fn() }, event: { listen } });
+    vi.resetModules();
+    const bridge = await import("./bridge");
+    const locales: (string | null)[] = [];
+
+    await bridge.onLocaleChanged((locale) => locales.push(locale));
+
+    expect(listen).toHaveBeenCalledWith("locale-changed", expect.any(Function));
+    expect(locales).toEqual(["fr"]);
   });
 });

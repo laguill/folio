@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvailableUpdate } from "../folio";
+import { i18n } from "../i18n";
 import { UpdateCard } from "./update-card";
 
 afterEach(cleanup);
@@ -38,6 +39,24 @@ describe("UpdateCard", () => {
     expect(onInstall).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Later" }));
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("localizes the card without changing the release notes", async () => {
+    await i18n.changeLanguage("fr");
+    render(
+      <UpdateCard
+        update={available()}
+        busy={false}
+        progress={42}
+        onInstall={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Folio 0.2.0 est disponible")).toBeInTheDocument();
+    expect(screen.getByText("Signed automatic updates")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Installer et redémarrer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plus tard" })).toBeInTheDocument();
   });
 
   it("disables both choices while the installer runs", () => {

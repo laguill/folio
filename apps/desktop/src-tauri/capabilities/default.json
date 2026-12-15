@@ -1,12 +1,6 @@
 {
   "identifier": "default",
-  "description": "Default capability for the Folio page and annotation overlay windows.",
-  "windows": ["main", "overlay"],
-  "permissions": [
-    "core:default",
-    "dialog:allow-open",
-    "dialog:allow-save",
-    "process:allow-restart",
-    "updater:default"
-  ]
+  "description": "Default capability for the Folio page window.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open", "process:allow-restart", "updater:default"]
 }
