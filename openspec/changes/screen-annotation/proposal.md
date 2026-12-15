@@ -18,8 +18,8 @@ input mode, and its own export path.
 - Add a global shortcut that toggles the overlay between drawing mode, where it captures the
   pointer, and click-through mode, where pointer events reach the application below. A second
   global shortcut shows or hides the overlay. Both shortcuts also have in-app controls.
-- Make annotations ephemeral by default. Strokes live in memory and disappear when the overlay
-  session ends unless the user explicitly enables persistence.
+- Make annotations ephemeral by default. Strokes live in memory and disappear when Folio quits
+  unless the user explicitly enables persistence.
 - Add undo/redo for stroke creation and for the destructive clear action.
 - Add optional export: a transparent PNG of the annotation layer and a documented
   `folio.annotations/1` JSON session with canvas dimensions and strokes.

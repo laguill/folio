@@ -152,7 +152,11 @@ export async function saveLocale(locale: "en" | "fr"): Promise<SavePreferences> 
 
 /** Keeps the overlay's independent webview on the language chosen in the shell. */
 export async function emitLocaleChanged(locale: "en" | "fr"): Promise<void> {
-  await tauri?.event?.emit?.("locale-changed", locale);
+  try {
+    await tauri?.event?.emit?.("locale-changed", locale);
+  } catch {
+    // Locale synchronization is best-effort; the overlay also reads preferences.
+  }
 }
 
 /**

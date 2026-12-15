@@ -31,8 +31,9 @@ so the documented shortcut is `Ctrl`; macOS is not supported.
 
 ## Ephemeral, persistent, or exported
 
-**Ephemeral** is the default. Strokes live in memory and disappear when the overlay session ends.
-No annotation file is created, and exporting does not turn persistence on.
+**Ephemeral** is the default. Strokes live in memory and disappear when Folio quits. Hiding the
+overlay keeps the current session; no annotation file is created, and exporting does not turn
+persistence on.
 
 **Persist** stores the session after each committed action in the application data directory:
 

@@ -71,8 +71,8 @@ overlay from the notebook remains available when a shortcut is taken by another 
 
 ### Ephemeral state, explicit persistence
 
-The overlay starts with an empty `AnnotationHistory`. Hiding it does not write anything. The
-`persist` preference defaults to false.
+The overlay starts with an empty `AnnotationHistory`. Hiding it keeps the in-memory session and
+does not write anything; quitting Folio ends it. The `persist` preference defaults to false.
 
 When persistence is enabled, the frontend sends the current session to `save_annotation_session`
 after every committed action. The command writes `<app_data_dir>/annotations/session.json` using

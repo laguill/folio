@@ -68,13 +68,13 @@ preventing Folio from starting.
 
 ### Requirement: Annotations are ephemeral by default
 
-The system SHALL keep new annotations in memory only. Closing the overlay or restarting Folio SHALL
-leave no annotation file unless persistence was explicitly enabled.
+The system SHALL keep new annotations in memory only. Quitting Folio SHALL leave no annotation
+file unless persistence was explicitly enabled.
 
 #### Scenario: Default session
 
-- **WHEN** the user draws annotations and hides the overlay without enabling persistence
-- **THEN** the annotations are gone from the next overlay session and no annotation file is created
+- **WHEN** the user draws annotations and quits Folio without enabling persistence
+- **THEN** the next launch starts empty and no annotation file is created
 
 #### Scenario: Explicit export does not imply persistence
 
