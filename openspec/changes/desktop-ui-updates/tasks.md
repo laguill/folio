@@ -34,6 +34,6 @@ Every task names the command that proves it. Run commands from the repository ro
   - Verify: `pnpm lint && pnpm test && pnpm build`
 - [x] 4.2 Desktop crate formats, lints, tests and builds.
   - Verify: `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check && cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml && cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml`
-- [ ] 4.3 Desktop CI is green on Ubuntu and Windows, and a tag release contains `latest.json`, both
+- [x] 4.3 Desktop CI is green on Ubuntu and Windows, and a tag release contains `latest.json`, both
   platform signatures and the installers.
   - Verify: the `desktop` CI matrix and the tag `release` workflow are green

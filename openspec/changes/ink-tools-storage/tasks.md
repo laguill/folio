@@ -39,5 +39,5 @@ Every task names the command that proves it. Run commands from the repository ro
   - Verify: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo nextest run --workspace`
 - [x] 4.2 Frontend lint, tests and bundle.
   - Verify: `pnpm lint && pnpm test && pnpm build`
-- [ ] 4.3 Desktop crate formats, lints and compiles on Ubuntu and Windows in CI.
+- [x] 4.3 Desktop crate formats, lints and compiles on Ubuntu and Windows in CI.
   - Verify: the `desktop` matrix in `.github/workflows/ci.yml` is green for this change
