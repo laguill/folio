@@ -386,3 +386,62 @@ button:hover:not(:disabled) {
     transition: none;
   }
 }
+
+/* Notebook chrome: page identity in the bar, tools in a left palette, and a mode that hides
+   every bar so the page is the only thing on screen. */
+.page-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-right: auto;
+  margin-left: 1.5rem;
+  min-width: 0;
+}
+
+.page-title .tagline[data-dirty="true"] {
+  color: var(--folio-accent, #c084fc);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  align-self: start;
+  margin: 0.75rem 0 0 1rem;
+  padding: 0.45rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(17, 19, 28, 0.7);
+}
+
+.palette button {
+  min-width: 6.5rem;
+  justify-content: flex-start;
+}
+
+.palette button[aria-pressed="true"] {
+  border-color: rgba(139, 92, 246, 0.7);
+  background: rgba(139, 92, 246, 0.18);
+}
+
+.app--bare {
+  background: var(--folio-page, #f8fafc);
+}
+
+.app--bare .bar,
+.app--bare .toolbar,
+.app--bare .palette,
+.app--bare .status,
+.app--bare .update-card {
+  display: none;
+}
+
+.app--bare .paper-shell {
+  padding: 0;
+}

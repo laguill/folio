@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { BackgroundBeams } from "./components/ui/background-beams";
 import { HoverBorderGradient } from "./components/ui/hover-border-gradient";
 import { UpdateCard } from "./components/update-card";
+import type { Tool } from "./erase";
 import {
   type AvailableUpdate,
   checkForUpdates,
@@ -68,17 +69,28 @@ export function App() {
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [tool, setTool] = useState<Tool>("pen");
+  const [bare, setBare] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const paper = new Paper(canvas, (recognized: DrawnShape | null) => {
-      setStatus(
-        recognized
-          ? { kind: "shape", shape: recognized }
-          : { kind: "key", key: "status.freehandKept" },
-      );
-    });
+    const paper = new Paper(
+      canvas,
+      (recognized: DrawnShape | null) => {
+        setStatus(
+          recognized
+            ? { kind: "shape", shape: recognized }
+            : { kind: "key", key: "status.freehandKept" },
+        );
+      },
+      () => {
+        setDirty(true);
+        setCanUndo(paperRef.current?.canUndo() ?? false);
+      },
+    );
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
@@ -127,10 +139,29 @@ export function App() {
     if (!paperRef.current) return;
     try {
       const path = await savePage(paperRef.current.toPage(), folder);
+      setDirty(false);
+      setCanUndo(paperRef.current.canUndo());
       setStatus({ kind: "key", key: "status.saved", values: { path } });
     } catch (error) {
       setStatus(errorStatus(error));
     }
+  }
+
+  function chooseTool(next: Tool) {
+    setTool(next);
+    paperRef.current?.setTool(next);
+  }
+
+  function undo() {
+    const paper = paperRef.current;
+    if (!paper || !paper.undo()) return;
+    setDirty(true);
+    setCanUndo(paper.canUndo());
+    setStatus({ kind: "key", key: "status.undo" });
+  }
+
+  function toggleBare() {
+    setBare((value) => !value);
   }
 
   async function annotateScreen() {
@@ -150,6 +181,8 @@ export function App() {
         return;
       }
       paperRef.current.setPage(page);
+      setDirty(false);
+      setCanUndo(false);
       setStatus({
         kind: "key",
         key: "status.opened",
@@ -270,6 +303,38 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const meta = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (meta && key === "s") {
+        event.preventDefault();
+        void save();
+        return;
+      }
+      if (meta && key === "o") {
+        event.preventDefault();
+        void open();
+        return;
+      }
+      if (meta && key === "z") {
+        event.preventDefault();
+        undo();
+        return;
+      }
+      if (event.key === "Escape") {
+        setBare(false);
+        return;
+      }
+      if (meta || event.altKey) return;
+      if (key === "p") chooseTool("pen");
+      if (key === "e") chooseTool("eraser");
+      if (key === "f") toggleBare();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
   const folderLabel = folder ?? t("folders.app");
   const defaultLabel = defaultFolder
@@ -277,7 +342,7 @@ export function App() {
     : t("folders.noDefault");
 
   return (
-    <main className="app">
+    <main className={bare ? "app app--bare" : "app"}>
       <header className="bar">
         <BackgroundBeams />
         <div className="brand">
@@ -288,6 +353,12 @@ export function App() {
             <p className="eyebrow">Folio</p>
             <p className="tagline">{t("app.tagline")}</p>
           </div>
+        </div>
+        <div className="page-title">
+          <p className="eyebrow">{t("header.pageName")}</p>
+          <p className="tagline" data-dirty={dirty}>
+            {dirty ? t("header.unsaved") : t("header.saved")}
+          </p>
         </div>
         <div className="actions">
           <button
@@ -325,6 +396,14 @@ export function App() {
             title={t("actions.updatesHint")}
           >
             {updateChecking ? t("actions.checking") : t("actions.updates")}
+          </button>
+          <button
+            type="button"
+            onClick={toggleBare}
+            title={t("actions.focusHint")}
+            aria-pressed={bare}
+          >
+            {t("actions.focus")}
           </button>
         </div>
       </header>
@@ -411,8 +490,31 @@ export function App() {
           onDismiss={() => setUpdate(null)}
         />
       )}
-      <div className="paper-shell">
-        <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+      <div className="workspace">
+        <nav className="palette" aria-label={t("palette.label")}>
+          <button
+            type="button"
+            aria-pressed={tool === "pen"}
+            title={t("palette.penHint")}
+            onClick={() => chooseTool("pen")}
+          >
+            {t("palette.pen")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={tool === "eraser"}
+            title={t("palette.eraserHint")}
+            onClick={() => chooseTool("eraser")}
+          >
+            {t("palette.eraser")}
+          </button>
+          <button type="button" onClick={undo} disabled={!canUndo} title={t("palette.undoHint")}>
+            {t("palette.undo")}
+          </button>
+        </nav>
+        <div className="paper-shell">
+          <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+        </div>
       </div>
       <p className="status" role="status">
         {isDesktop ? renderStatus(status, t) : t("status.desktopOnly")}
