@@ -1,13 +1,15 @@
 :root {
   --folio-violet-500: #8b5cf6;
   --folio-violet-400: #c084fc;
-  --folio-paper: #faf8f4;
-  --folio-ink: #1b1725;
-  --folio-muted: #6f6579;
-  --folio-line: #e4ddeb;
-  --folio-surface: #ffffff;
+  --folio-cyan: #67e8f9;
+  --folio-paper: #0b0812;
+  --folio-ink: #f5f1fa;
+  --folio-muted: #b8afc7;
+  --folio-line: rgba(255, 255, 255, 0.12);
+  --folio-surface: rgba(22, 17, 32, 0.78);
+  --folio-sheet: #ffffff;
 
-  color-scheme: light dark;
+  color-scheme: dark;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   line-height: 1.5;
 }
@@ -26,86 +28,361 @@ body {
 
 .app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: 100vh;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.18), transparent 34rem),
+    radial-gradient(circle at 92% 12%, rgba(103, 232, 249, 0.08), transparent 30rem),
+    var(--folio-paper);
 }
 
 .bar {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.4rem 1rem;
-  border-top: 3px solid var(--folio-violet-500);
+  min-height: 4.4rem;
+  padding: 0.75rem 1.25rem;
+  overflow: hidden;
+  border-top: 2px solid var(--folio-violet-500);
   border-bottom: 1px solid var(--folio-line);
-  background: var(--folio-surface);
+  background: rgba(12, 9, 18, 0.82);
+  backdrop-filter: blur(18px);
+}
+
+.beams {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.beams__svg {
+  width: 100%;
+  height: 100%;
+}
+
+.brand,
+.actions {
+  position: relative;
+  z-index: 1;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.brand-mark {
+  display: grid;
+  width: 2.15rem;
+  height: 2.15rem;
+  place-items: center;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--folio-violet-500), #d946ef);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0.7rem;
+  box-shadow: 0 0 24px rgba(139, 92, 246, 0.4);
 }
 
 .eyebrow {
   margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--folio-violet-500);
+  color: #d8b4fe;
+}
+
+.tagline {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--folio-muted);
 }
 
 .actions {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
 }
 
 button {
-  padding: 0.3rem 0.9rem;
+  padding: 0.32rem 0.85rem;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--folio-ink);
-  background: var(--folio-paper);
+  background: rgba(255, 255, 255, 0.055);
   border: 1px solid var(--folio-line);
-  border-radius: 0.35rem;
+  border-radius: 0.55rem;
   cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    transform 160ms ease;
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
+select {
+  min-height: 1.95rem;
+  padding: 0.2rem 0.45rem;
+  font: inherit;
+  font-size: 0.84rem;
+  color: var(--folio-ink);
+  background: #171122;
+  border: 1px solid var(--folio-line);
+  border-radius: 0.55rem;
+}
+
+select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--folio-violet-400);
+  outline-offset: 2px;
+}
+
 button:hover:not(:disabled) {
-  border-color: var(--folio-violet-500);
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(192, 132, 252, 0.75);
+  transform: translateY(-1px);
+}
+
+.hover-border {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  padding: 1px;
+  overflow: hidden;
+  color: #ffffff;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+}
+
+.hover-border:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  transform: translateY(-1px);
+}
+
+.hover-border__content {
+  position: relative;
+  z-index: 2;
+  display: block;
+  padding: 0.32rem 0.9rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  background: #171122;
+  border-radius: inherit;
+}
+
+.hover-border__glow {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  filter: blur(2px);
+}
+
+.hover-border__back {
+  position: absolute;
+  z-index: 1;
+  inset: 2px;
+  background: #171122;
+  border-radius: inherit;
+}
+
+.toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin: 0.75rem 1rem 0;
+  padding: 0.55rem 0.8rem;
+  background: var(--folio-surface);
+  border: 1px solid var(--folio-line);
+  border-radius: 0.95rem;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(18px);
+}
+
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tool-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--folio-muted);
+}
+
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.swatch {
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border: 2px solid #171122;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--folio-line);
+}
+
+.swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--folio-violet-400),
+    0 0 16px rgba(139, 92, 246, 0.45);
+}
+
+.color-picker {
+  width: 2rem;
+  height: 1.75rem;
+  padding: 0.1rem;
+  background: #171122;
+  border: 1px solid var(--folio-line);
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.folders {
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 16rem;
+}
+
+.folder {
+  max-width: 24rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--folio-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paper-shell {
+  min-height: 0;
+  padding: 0.85rem 1rem 1rem;
 }
 
 .paper {
   display: block;
   width: 100%;
   height: 100%;
-  background: #ffffff;
+  background: var(--folio-sheet);
+  border-radius: 0.85rem;
+  outline: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(139, 92, 246, 0.08);
   cursor: crosshair;
   touch-action: none;
 }
 
 .status {
   margin: 0;
-  padding: 0.35rem 1rem;
+  padding: 0.38rem 1rem;
   overflow: hidden;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--folio-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+  background: rgba(12, 9, 18, 0.9);
   border-top: 1px solid var(--folio-line);
-  background: var(--folio-surface);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --folio-paper: #121016;
-    --folio-ink: #f5f1fa;
-    --folio-muted: #b7aec5;
-    --folio-line: #2a2433;
-    --folio-surface: #1a1620;
+.update-card {
+  position: fixed;
+  z-index: 20;
+  right: 1.25rem;
+  bottom: 3rem;
+  display: grid;
+  gap: 0.75rem;
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1rem;
+  background: rgba(23, 17, 34, 0.96);
+  border: 1px solid rgba(192, 132, 252, 0.38);
+  border-radius: 1rem;
+  box-shadow:
+    0 24px 80px rgba(0, 0, 0, 0.55),
+    0 0 32px rgba(139, 92, 246, 0.14);
+  backdrop-filter: blur(22px);
+}
+
+.update-card__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.update-card__notes {
+  display: -webkit-box;
+  margin: 0.35rem 0 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--folio-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.update-card__progress {
+  width: 100%;
+  height: 0.4rem;
+  accent-color: var(--folio-violet-500);
+}
+
+.update-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+@media (max-width: 900px) {
+  .tagline {
+    display: none;
   }
 
-  .eyebrow {
-    color: var(--folio-violet-400);
+  .folders {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beams {
+    display: none;
+  }
+
+  button,
+  .hover-border__glow {
+    transition: none;
   }
 }

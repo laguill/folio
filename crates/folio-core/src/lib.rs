@@ -7,7 +7,8 @@
 //!
 //! A page file is a gzip stream whose payload is one UTF-8 JSON document. The
 //! JSON payload keeps the `format` and `version` fields, so a reader can still
-//! refuse a future version before parsing the body.
+//! refuse a future version before parsing the body. Version 2 adds a colour to
+//! each stroke; version 1 pages stay readable with the original dark ink.
 
 use std::io::{Read, Write};
 
@@ -21,10 +22,19 @@ mod render;
 pub use render::{Stats, render_svg, stats};
 
 /// Value of [`Page::format`] for every page this build writes.
-pub const PAGE_FORMAT: &str = "folio.page/1";
+pub const PAGE_FORMAT: &str = "folio.page/2";
 
-/// The only page version this build reads and writes.
-pub const PAGE_VERSION: u32 = 1;
+/// The page version this build writes.
+pub const PAGE_VERSION: u32 = 2;
+
+/// Format of pages written before stroke colours existed.
+pub const LEGACY_PAGE_FORMAT: &str = "folio.page/1";
+
+/// Version of pages written before stroke colours existed.
+pub const LEGACY_PAGE_VERSION: u32 = 1;
+
+/// Default stroke colour, and the colour given to a version 1 stroke.
+pub const DEFAULT_INK: &str = "#1b1725";
 
 /// Largest timestamp a JavaScript reader can hold exactly, 2^53 - 1.
 pub const MAX_TIME_US: i64 = 9_007_199_254_740_991;
@@ -60,15 +70,44 @@ impl Point {
     }
 }
 
-/// An ordered set of points, split on pen-up.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+/// An ordered set of points, split on pen-up, with its ink colour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
     pub points: Vec<Point>,
+    /// Six-digit `#RRGGBB` ink colour. Version 1 files omit it and get
+    /// [`DEFAULT_INK`] when read.
+    #[serde(default = "default_ink")]
+    pub color: String,
+}
+
+fn default_ink() -> String {
+    DEFAULT_INK.to_owned()
+}
+
+impl Default for Stroke {
+    fn default() -> Self {
+        Self {
+            points: Vec::new(),
+            color: default_ink(),
+        }
+    }
 }
 
 impl Stroke {
     pub fn new(points: Vec<Point>) -> Self {
-        Self { points }
+        Self {
+            points,
+            color: default_ink(),
+        }
+    }
+
+    /// A stroke with an explicit colour. The caller validates it before save;
+    /// `Page::to_json` and `Page::to_bytes` reject an invalid value.
+    pub fn with_color(points: Vec<Point>, color: impl Into<String>) -> Self {
+        Self {
+            points,
+            color: color.into(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -117,7 +156,7 @@ impl Bounds {
 /// One page, as stored in a single `.folio` file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
-    /// Always `folio.page/1` for this version; see `docs/format.md`.
+    /// Always `folio.page/2` for this version; see `docs/format.md`.
     pub format: String,
     /// Integer format version; unknown values are refused, never guessed.
     pub version: u32,
@@ -176,15 +215,33 @@ impl Page {
             version: u32,
         }
 
-        let header: Header = serde_json::from_slice(json)?;
-        if header.version != PAGE_VERSION {
-            return Err(PageError::UnsupportedVersion(header.version));
+        #[derive(Deserialize)]
+        struct Body {
+            width: f32,
+            height: f32,
+            strokes: Vec<Stroke>,
         }
-        if header.format != PAGE_FORMAT {
+
+        let header: Header = serde_json::from_slice(json)?;
+        let supported = matches!(
+            (header.format.as_str(), header.version),
+            (PAGE_FORMAT, PAGE_VERSION) | (LEGACY_PAGE_FORMAT, LEGACY_PAGE_VERSION)
+        );
+        if !supported {
+            if header.version != PAGE_VERSION && header.version != LEGACY_PAGE_VERSION {
+                return Err(PageError::UnsupportedVersion(header.version));
+            }
             return Err(PageError::UnsupportedFormat(header.format));
         }
 
-        let page: Self = serde_json::from_slice(json)?;
+        let body: Body = serde_json::from_slice(json)?;
+        let page = Self {
+            format: PAGE_FORMAT.to_owned(),
+            version: PAGE_VERSION,
+            width: body.width,
+            height: body.height,
+            strokes: body.strokes,
+        };
         page.validate()?;
         Ok(page)
     }
@@ -223,35 +280,51 @@ impl Page {
         }
 
         let mut previous_time: Option<i64> = None;
-        for point in self.strokes.iter().flat_map(|stroke| &stroke.points) {
-            if !point.x.is_finite() || !point.y.is_finite() {
-                return Err(PageError::Invalid("coordinates must be finite".to_owned()));
-            }
-            if !point.pressure.is_finite() || !(0.0..=1.0).contains(&point.pressure) {
+        for stroke in &self.strokes {
+            if !is_hex_color(&stroke.color) {
                 return Err(PageError::Invalid(
-                    "pressure must be within [0, 1]".to_owned(),
+                    "stroke color must be a #RRGGBB value".to_owned(),
                 ));
             }
-            if !point.tilt_x.is_finite() || !point.tilt_y.is_finite() {
-                return Err(PageError::Invalid("tilt must be finite".to_owned()));
-            }
-            if point.time_us < 0 || point.time_us > MAX_TIME_US {
-                return Err(PageError::Invalid(
-                    "time_us must be within 0..=2^53-1 to stay exact in JavaScript".to_owned(),
-                ));
-            }
-            if let Some(previous) = previous_time {
-                if point.time_us < previous {
+            for point in &stroke.points {
+                if !point.x.is_finite() || !point.y.is_finite() {
+                    return Err(PageError::Invalid("coordinates must be finite".to_owned()));
+                }
+                if !point.pressure.is_finite() || !(0.0..=1.0).contains(&point.pressure) {
                     return Err(PageError::Invalid(
-                        "time_us must be non-decreasing across the page".to_owned(),
+                        "pressure must be within [0, 1]".to_owned(),
                     ));
                 }
+                if !point.tilt_x.is_finite() || !point.tilt_y.is_finite() {
+                    return Err(PageError::Invalid("tilt must be finite".to_owned()));
+                }
+                if point.time_us < 0 || point.time_us > MAX_TIME_US {
+                    return Err(PageError::Invalid(
+                        "time_us must be within 0..=2^53-1 to stay exact in JavaScript".to_owned(),
+                    ));
+                }
+                if let Some(previous) = previous_time {
+                    if point.time_us < previous {
+                        return Err(PageError::Invalid(
+                            "time_us must be non-decreasing across the page".to_owned(),
+                        ));
+                    }
+                }
+                previous_time = Some(point.time_us);
             }
-            previous_time = Some(point.time_us);
         }
 
         Ok(())
     }
+}
+
+/// True for exactly `#` followed by six ASCII hexadecimal digits.
+fn is_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color.starts_with('#')
+        && color.as_bytes()[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// Why a page file was refused.
@@ -364,8 +437,9 @@ mod tests {
         ]));
 
         let json = page.to_json().expect("serialize");
-        assert!(json.contains("\"format\": \"folio.page/1\""));
-        assert!(json.contains("\"version\": 1"));
+        assert!(json.contains("\"format\": \"folio.page/2\""));
+        assert!(json.contains("\"version\": 2"));
+        assert!(json.contains("\"color\": \"#1b1725\""));
         assert_eq!(Page::from_json(&json).expect("deserialize"), page);
     }
 
@@ -378,6 +452,60 @@ mod tests {
         assert_eq!(&bytes[..2], [0x1f, 0x8b], "gzip magic");
         assert_eq!(Page::from_bytes(&bytes).expect("decode"), page);
         assert_eq!(bytes, page.to_bytes().expect("encode"), "deterministic");
+    }
+
+    #[test]
+    fn version_one_pages_open_with_the_default_ink() {
+        let json = r##"{
+            "format": "folio.page/1",
+            "version": 1,
+            "width": 1280.0,
+            "height": 900.0,
+            "strokes": [{
+                "points": [
+                    { "x": 1.0, "y": 2.0, "pressure": 0.5, "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 1 }
+                ]
+            }]
+        }"##;
+
+        let page = Page::from_json(json).expect("version 1 stays readable");
+        assert_eq!(page.format, PAGE_FORMAT);
+        assert_eq!(page.version, PAGE_VERSION);
+        assert_eq!(page.strokes[0].color, DEFAULT_INK);
+
+        let written = page.to_json().expect("rewrite as version 2");
+        assert!(written.contains("\"format\": \"folio.page/2\""));
+        assert_eq!(Page::from_json(&written).expect("read v2"), page);
+    }
+
+    #[test]
+    fn stroke_colors_round_trip_independently() {
+        let mut page = Page::new(100.0, 100.0);
+        page.strokes
+            .push(Stroke::with_color(vec![point(1.0, 2.0, 1)], "#e11d48"));
+        page.strokes
+            .push(Stroke::with_color(vec![point(3.0, 4.0, 2)], "#2563eb"));
+
+        let bytes = page.to_bytes().expect("encode");
+        let reloaded = Page::from_bytes(&bytes).expect("decode");
+
+        assert_eq!(reloaded, page);
+        assert_eq!(reloaded.strokes[0].color, "#e11d48");
+        assert_eq!(reloaded.strokes[1].color, "#2563eb");
+    }
+
+    #[test]
+    fn invalid_stroke_colors_are_refused() {
+        for color in ["red", "#12345", "#1234567", "#gggggg", ""] {
+            let mut page = Page::new(10.0, 10.0);
+            page.strokes
+                .push(Stroke::with_color(vec![point(0.0, 0.0, 0)], color));
+
+            assert!(
+                matches!(page.to_json(), Err(PageError::Invalid(_))),
+                "accepted {color:?}"
+            );
+        }
     }
 
     #[test]
@@ -411,8 +539,8 @@ mod tests {
     #[test]
     fn unknown_fields_are_ignored_on_read() {
         let json = r##"{
-            "format": "folio.page/1",
-            "version": 1,
+            "format": "folio.page/2",
+            "version": 2,
             "width": 10.0,
             "height": 10.0,
             "title": "a field from a later build",
@@ -422,13 +550,15 @@ mod tests {
                     "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 0,
                     "azimuth": 12.0
                 }],
-                "color": "#000000"
+                "color": "#000000",
+                "future_style": "marker"
             }]
         }"##;
 
         let page = Page::from_json(json).expect("unknown fields are ignored");
         assert_eq!(page.strokes.len(), 1);
         assert_eq!(page.strokes[0].points.len(), 1);
+        assert_eq!(page.strokes[0].color, "#000000");
     }
 
     #[test]
@@ -479,13 +609,13 @@ mod tests {
 
     #[test]
     fn unknown_version_is_refused_before_the_body() {
-        // The body is not a valid version 1 page: only a header-first reader can
+        // The body is not a valid version 3 page: only a header-first reader can
         // report the version instead of a parse error.
         let json =
-            r#"{"format":"folio.page/1","version":2,"width":1280.0,"height":900.0,"layers":[]}"#;
+            r#"{"format":"folio.page/3","version":3,"width":1280.0,"height":900.0,"layers":[]}"#;
         assert!(matches!(
             Page::from_json(json),
-            Err(PageError::UnsupportedVersion(2))
+            Err(PageError::UnsupportedVersion(3))
         ));
     }
 
@@ -530,10 +660,10 @@ mod tests {
     #[test]
     fn a_future_version_is_reported_as_unsupported_before_the_format() {
         let json =
-            r#"{"format":"folio.page/2","version":2,"width":10.0,"height":10.0,"strokes":[]}"#;
+            r#"{"format":"folio.page/3","version":3,"width":10.0,"height":10.0,"strokes":[]}"#;
         assert!(matches!(
             Page::from_json(json),
-            Err(PageError::UnsupportedVersion(2))
+            Err(PageError::UnsupportedVersion(3))
         ));
     }
 }

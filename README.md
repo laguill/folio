@@ -3,8 +3,10 @@
 Handwriting notebook for Linux and Windows, local-first, with OCR into plain Markdown.
 
 Status: the v1 loop is implemented. One page, stylus ink with pressure and tilt, saved as a plain
-versioned JSON file and reopened identical. OCR, multiple pages and sync arrive through later OpenSpec
-changes.
+versioned JSON file and reopened identical. The desktop app also offers per-stroke colours, optional
+freehand shape cleanup, a configurable save folder with a persisted default, an Aceternity-inspired
+shell, and signed automatic updates through GitHub Releases. OCR, multiple pages and sync arrive
+through later OpenSpec changes.
 
 ## Stack
 
@@ -16,7 +18,8 @@ changes.
 The desktop shell is Tauri 2, with WebKitGTK on Linux and WebView2 on Windows; the two latency budgets
 and the reopening condition are in `docs/adr/0003-latency-budgets.md` and
 `docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack, `docs/perf.md` for the
-latency protocol and `docs/format.md` for the page file.
+latency protocol, `docs/format.md` for the page file and `docs/updates.md` for the signed update
+feed and release procedure.
 
 ## Commands
 

@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::{Page, Stroke};
+use crate::{DEFAULT_INK, Page, Stroke, is_hex_color};
 
 /// Stroke width in CSS pixels at mean pressure `0.0`.
 const MIN_WIDTH: f32 = 1.0;
@@ -146,9 +146,11 @@ fn median_cadence(page: &Page) -> f32 {
 /// Render a page as a standalone SVG document.
 ///
 /// The `viewBox` is `0 0 width height`. Every non-empty stroke becomes one
-/// `<path>` with `fill="none"` and a `stroke-width` derived from its mean
-/// pressure. Numbers use two decimal places and negative zero is normalized, so
-/// the same page always renders to the same bytes.
+/// `<path>` with its stroke colour and a `stroke-width` derived from its mean
+/// pressure. An invalid in-memory colour falls back to the default ink, so a
+/// caller that skips validation cannot inject SVG attributes. Numbers use two
+/// decimal places and negative zero is normalized, so the same page always
+/// renders to the same bytes.
 ///
 /// Limitation: the width is constant along a stroke. A pressure-varying outline
 /// needs a filled polygon per stroke, which is a later change; this renderer is
@@ -162,7 +164,7 @@ pub fn render_svg(page: &Page) -> String {
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" \
          viewBox=\"0 0 {width} {height}\">\n  \
-         <g fill=\"none\" stroke=\"#111111\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n"
+         <g fill=\"none\" stroke=\"#1b1725\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n"
     );
 
     for stroke in &page.strokes {
@@ -170,7 +172,9 @@ pub fn render_svg(page: &Page) -> String {
             continue;
         }
         let stroke_width = MIN_WIDTH + PRESSURE_WIDTH * mean_pressure(stroke);
-        svg.push_str("    <path stroke-width=\"");
+        svg.push_str("    <path stroke=\"");
+        svg.push_str(stroke_color(stroke));
+        svg.push_str("\" stroke-width=\"");
         svg.push_str(&num(stroke_width));
         svg.push_str("\" d=\"");
         for (index, point) in stroke.points.iter().enumerate() {
@@ -192,6 +196,14 @@ pub fn render_svg(page: &Page) -> String {
 fn mean_pressure(stroke: &Stroke) -> f32 {
     let sum: f64 = stroke.points.iter().map(|p| f64::from(p.pressure)).sum();
     (sum / stroke.points.len() as f64) as f32
+}
+
+fn stroke_color(stroke: &Stroke) -> &str {
+    if is_hex_color(&stroke.color) {
+        &stroke.color
+    } else {
+        DEFAULT_INK
+    }
 }
 
 /// Fixed two-decimal formatting; `-0.0` prints as `0.00`.
@@ -225,10 +237,37 @@ mod tests {
 
         assert!(svg.contains("viewBox=\"0 0 1280.00 900.00\""), "{svg}");
         assert!(svg.contains("d=\"M 10.00 20.00 L 14.75 24.00\""), "{svg}");
-        assert!(svg.contains("stroke-width=\"3.50\""), "{svg}");
+        assert!(
+            svg.contains("stroke=\"#1b1725\" stroke-width=\"3.50\""),
+            "{svg}"
+        );
         assert!(svg.contains("fill=\"none\""), "{svg}");
         assert_eq!(svg.matches("<path").count(), 1);
         assert_eq!(svg, render_svg(&page), "same page, same bytes");
+    }
+
+    #[test]
+    fn svg_uses_each_stroke_color() {
+        let mut page = Page::new(100.0, 100.0);
+        page.strokes.push(Stroke::with_color(
+            vec![Point::new(0.0, 0.0, 0.5)],
+            "#e11d48",
+        ));
+
+        assert!(render_svg(&page).contains("stroke=\"#e11d48\""));
+    }
+
+    #[test]
+    fn svg_never_emits_an_unvalidated_color() {
+        let mut page = Page::new(100.0, 100.0);
+        page.strokes.push(Stroke::with_color(
+            vec![Point::new(0.0, 0.0, 0.5)],
+            "\"><script>alert(1)</script>",
+        ));
+
+        let svg = render_svg(&page);
+        assert!(svg.contains("stroke=\"#1b1725\""));
+        assert!(!svg.contains("<script>"));
     }
 
     #[test]

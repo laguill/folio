@@ -1,10 +1,11 @@
-# Page format, version 1
+# Page format, version 2
 
 A Folio page is one `.folio` file: a gzip stream whose payload is a single UTF-8 JSON document.
 The envelope keeps pages small on disk and on the wire, the way Rnote, Xournal++ and VectorCraft store
 their documents. The payload stays inspectable without Folio: `gunzip -c` returns readable JSON, and
 any JSON parser can open it. The Rust core owns the shape in `crates/folio-core/src/lib.rs`; this
-document is the contract for that code and for external tools.
+document is the contract for that code and for external tools. Version 2 adds a colour per stroke.
+Version 1 pages stay readable and are written as version 2 on the next save.
 
 ## Encoding
 
@@ -28,19 +29,32 @@ gunzip -c page.folio | jq .            # the JSON payload, formatted by jq
 extracted JSON and re-compress it by hand: a writer that skips validation can store a page Folio
 refuses to reopen.
 
+## Version history
+
+| Format | Version | Difference |
+|---|---|---|
+| `folio.page/1` | `1` | Points only; every stroke renders in the default `#1b1725` ink. |
+| `folio.page/2` | `2` | Adds a validated `color` to each stroke. |
+
+The reader accepts both pairs and normalizes a version 1 page to version 2 in memory. The writer
+only emits `folio.page/2`, so an old page becomes a coloured page when it is saved again.
+
 ## Top level
 
 | Field | Type | Meaning |
 |---|---|---|
-| `format` | string | Always `folio.page/1`. Identifies the format family. |
-| `version` | integer | Always `1` for this document. Unknown values are refused. |
+| `format` | string | `folio.page/2` for this document. `folio.page/1` is also accepted. |
+| `version` | integer | `2` for this document. `1` is also accepted. Unknown values are refused. |
 | `width` | number | Page width in CSS pixels at 100% zoom. Positive and finite. |
 | `height` | number | Page height in CSS pixels at 100% zoom. Positive and finite. |
 | `strokes` | array | Strokes in drawing order. May be empty. |
 
 ## Strokes and points
 
-A stroke is `{ "points": [...] }`: an ordered set of samples, split on pen-up. A point has:
+A stroke is `{ "points": [...], "color": "#RRGGBB" }`: an ordered set of samples, split on pen-up,
+with its ink colour. A version 1 stroke without `color` reads as `#1b1725`. The colour must be
+exactly `#` followed by six ASCII hexadecimal digits; another CSS colour syntax is refused. A point
+has:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -62,8 +76,8 @@ whose timestamps go backwards is refused: the stroke order and each sample order
 
 ```json
 {
-  "format": "folio.page/1",
-  "version": 1,
+  "format": "folio.page/2",
+  "version": 2,
   "width": 1280.0,
   "height": 900.0,
   "strokes": [
@@ -71,12 +85,14 @@ whose timestamps go backwards is refused: the stroke order and each sample order
       "points": [
         { "x": 10.5, "y": 20.25, "pressure": 0.31, "tilt_x": 12.5, "tilt_y": -3.25, "time_us": 1700000000123 },
         { "x": 14.75, "y": 24.0, "pressure": 0.62, "tilt_x": 11.0, "tilt_y": -2.5, "time_us": 1700000000888 }
-      ]
+      ],
+      "color": "#1b1725"
     },
     {
       "points": [
         { "x": 200.0, "y": 120.0, "pressure": 0.5, "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 1700000004000 }
-      ]
+      ],
+      "color": "#e11d48"
     }
   ]
 }
@@ -91,22 +107,26 @@ same build.
 A reader MUST:
 
 1. refuse a file that is not a valid gzip stream, before attempting to read JSON;
-2. decompress the payload, then parse the header first and refuse an unknown `format` or `version` with
-   a clear error;
+2. decompress the payload, then parse the header first and refuse an unsupported `format` or `version`
+   with a clear error. Accepted pairs are `folio.page/1` with `1` and `folio.page/2` with `2`;
 3. refuse malformed JSON, a missing required field, a non-finite coordinate, a pressure outside
-   `[0, 1]`, or a `time_us` that decreases anywhere in the page, including between two strokes;
-4. ignore fields it does not know, so an additive field does not break older readers;
-5. never overwrite a file it could not read.
+   `[0, 1]`, a stroke colour that is not `#RRGGBB`, or a `time_us` that decreases anywhere in the
+   page, including between two strokes;
+4. give a version 1 stroke without a colour the default `#1b1725` ink, and write version 2 when the
+   page is saved;
+5. ignore fields it does not know, so an additive field does not break older readers;
+6. never overwrite a file it could not read.
 
 A refused file is left untouched. Folio does not repair, migrate or partially load it.
 
 ## Evolution rules
 
-- **Additive, optional field, meaning unchanged:** stays in `folio.page/1`. Older readers ignore it,
-  and a page that loses the field when rewritten must render identically without it.
-- **Additive field that changes rendering:** bumps `version` and `format` to `folio.page/2`.
+- **Additive, optional field, meaning unchanged:** stays in the current version. Older readers
+  ignore it, and a page that loses the field when rewritten must render identically without it.
+- **Additive field that changes rendering:** bumps `version` and `format` to the next pair, as the
+  stroke colour moved version 1 to version 2.
 - **Changed meaning, unit, coordinate system, required field, or removed field:** bumps `version` and
-  `format` to `folio.page/2`. There is no in-place migration inside version 1.
+  `format` to the next pair. There is no in-place migration inside a version.
 - **New version:** readers refuse it by version number, even when the body happens to parse. Writers
   only write the version their code implements.
 - The number in `format` and the integer `version` always move together, so a human can see at a glance

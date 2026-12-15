@@ -1,6 +1,6 @@
 [package]
 name = "folio-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Folio desktop shell: one ink page saved in the versioned gzip envelope."
 edition = "2024"
 license = "Apache-2.0"
@@ -15,7 +15,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 folio-core = { path = "../../../crates/folio-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tauri = { version = "2", features = [] }
+# Exact versions keep the plugins' dependency graph on the Tauri runtime below.
+tauri-plugin-dialog = "=2.2.0"
+tauri-plugin-process = "=2.2.0"
+tauri-plugin-updater = "=2.9.0"
 
 # WebKitGTK drops stylus pressure, so the Linux shell reads evdev directly.
 [target.'cfg(target_os = "linux")'.dependencies]

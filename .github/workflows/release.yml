@@ -39,28 +39,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Frontend bundle
         run: pnpm build
-      - uses: tauri-apps/tauri-action@v0
+      - name: Check tag and app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match app version $version"
+            exit 1
+          fi
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
           args: --bundles ${{ matrix.bundles }}
           tagName: ${{ github.ref_name }}
           releaseName: Folio ${{ github.ref_name }}
           releaseDraft: true
-          prerelease: true
+          prerelease: false
+          uploadUpdaterJson: true
+          uploadUpdaterSignatures: true
+          updaterJsonPreferNsis: true
           releaseBody: |
-            Test build. The stroke follows the stylus, pressure and tilt are read from the device on
-            Linux, and one page is saved and reopened.
+            Folio checks for updates at launch. Once this release is installed, the next version can
+            be downloaded and installed from the app.
 
-            Windows and Linux installers are unsigned, so the system will warn on install.
-
-            Known limits: one page, no OCR, no export, no sync. On Windows the positions come from the
-            webview at its own rate, so the line is coarser than on Linux. Tilt is captured but does not
-            change the stroke. The icon is a placeholder until the logo lands.
+            Update artifacts are signed and verified by Folio. Windows and Linux installers are not
+            Authenticode-signed, so the system can still warn on first install.
 
   # The two platform jobs run in parallel; the release stays a draft until both have uploaded, because
-  # the repository publishes immutable releases and a published one accepts no new asset.
+  # the repository publishes immutable releases and a published one accepts no new asset. The updater
+  # endpoint uses GitHub's latest stable release, so the publish job marks this release as latest.
   publish:
     needs: bundle
     runs-on: ubuntu-latest
@@ -69,4 +81,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release edit "$TAG" --draft=false --prerelease --latest=false
+        run: gh release edit "$TAG" --draft=false --prerelease=false --latest

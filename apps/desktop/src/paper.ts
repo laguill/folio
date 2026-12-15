@@ -1,4 +1,5 @@
 import {
+  DEFAULT_INK,
   newPage,
   onPenSample,
   type Page,
@@ -10,9 +11,9 @@ import {
   watchEnabled,
 } from "./folio";
 import { type Anchor, place } from "./resample";
+import { type DrawnShape, recognizeShape, type ShapeKind } from "./shapes";
 import { latencyLine, liveLine, strokeLine } from "./watch";
 
-const INK = "#1b1725";
 const PEN_WIDTH = 1.5;
 /** A sample older than this is not trusted: the pointer values take over. */
 const PEN_FRESH_MS = 50;
@@ -42,8 +43,16 @@ export class Paper {
   private frame: number | null = null;
   private unlisten: (() => void) | null = null;
   private destroyed = false;
+  private color = DEFAULT_INK;
+  private liveColor = DEFAULT_INK;
+  private shapeMode = false;
+  private shape: ShapeKind = "auto";
+  private folder: string | null = null;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private readonly onShape?: (shape: DrawnShape | null) => void,
+  ) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D is unavailable.");
     this.ctx = ctx;
@@ -84,16 +93,38 @@ export class Paper {
   toPage(): Page {
     return {
       ...this.page,
-      strokes: this.page.strokes.map((stroke) => ({ points: [...stroke.points] })),
+      strokes: this.page.strokes.map((stroke) => ({
+        points: [...stroke.points],
+        color: stroke.color,
+      })),
     };
   }
 
   setPage(page: Page): void {
     this.page = {
       ...page,
-      strokes: page.strokes.map((stroke) => ({ points: [...stroke.points] })),
+      strokes: page.strokes.map((stroke) => ({
+        points: [...stroke.points],
+        color: stroke.color || DEFAULT_INK,
+      })),
     };
     this.draw();
+  }
+
+  setColor(color: string): void {
+    this.color = color;
+  }
+
+  setShapeMode(enabled: boolean): void {
+    this.shapeMode = enabled;
+  }
+
+  setShape(shape: ShapeKind): void {
+    this.shape = shape;
+  }
+
+  setFolder(folder: string | null): void {
+    this.folder = folder;
   }
 
   private down = (event: PointerEvent) => {
@@ -102,12 +133,13 @@ export class Paper {
     this.pending = [];
     this.anchor = null;
     this.live = [];
+    this.liveColor = this.color;
     this.watchedAt = 0;
     this.latencies = [];
     this.unpainted = [];
     const first = this.sample(event);
     this.live.push(first);
-    this.dot(first);
+    this.dot(first, this.liveColor);
     this.mark(first);
     if (this.watching) watch(`start pointer=${event.pointerType}`);
   };
@@ -118,7 +150,7 @@ export class Paper {
       const point = this.sample(sample);
       const previous = this.live[this.live.length - 1];
       this.live.push(point);
-      this.segment(previous, point);
+      this.segment(previous, point, this.liveColor);
       this.mark(point);
     }
     if (this.watching) {
@@ -133,7 +165,13 @@ export class Paper {
   private up = (event: PointerEvent) => {
     if (!this.live) return;
     const points = this.live;
-    this.page.strokes.push({ points });
+    let stroke: Stroke = { points, color: this.liveColor };
+    if (this.shapeMode) {
+      const result = recognizeShape(points, this.shape);
+      if (result) stroke = { points: result.points, color: this.liveColor };
+      this.onShape?.(result?.kind ?? null);
+    }
+    this.page.strokes.push(stroke);
     this.live = null;
     this.anchor = null;
     this.pending = [];
@@ -143,7 +181,7 @@ export class Paper {
     this.draw();
     if (this.watching) {
       watch(`${strokeLine(points)} ${latencyLine(this.latencies)}`);
-      void savePage(this.toPage())
+      void savePage(this.toPage(), this.folder)
         .then((path) => watch(`saved ${path}`))
         .catch((error: unknown) => watch(`save failed ${String(error)}`));
     }
@@ -216,7 +254,7 @@ export class Paper {
         time_us: previous.time_us + Math.round((span * (index + 1)) / (pending.length + 1)),
       };
       live.push(intermediate);
-      this.segment(last, intermediate);
+      this.segment(last, intermediate, this.liveColor);
       last = intermediate;
     });
   }
@@ -235,26 +273,27 @@ export class Paper {
   private draw(): void {
     this.ctx.clearRect(0, 0, this.page.width, this.page.height);
     for (const stroke of this.page.strokes) this.stroke(stroke);
-    if (this.live) this.stroke({ points: this.live });
+    if (this.live) this.stroke({ points: this.live, color: this.liveColor });
   }
 
   private stroke(stroke: Stroke): void {
     if (stroke.points.length === 0) return;
-    this.dot(stroke.points[0]);
+    const color = stroke.color || DEFAULT_INK;
+    this.dot(stroke.points[0], color);
     for (let index = 1; index < stroke.points.length; index += 1) {
-      this.segment(stroke.points[index - 1], stroke.points[index]);
+      this.segment(stroke.points[index - 1], stroke.points[index], color);
     }
   }
 
-  private dot(point: Point): void {
-    this.ctx.fillStyle = INK;
+  private dot(point: Point, color: string): void {
+    this.ctx.fillStyle = color;
     this.ctx.beginPath();
     this.ctx.arc(point.x, point.y, this.width(point) / 2, 0, Math.PI * 2);
     this.ctx.fill();
   }
 
-  private segment(from: Point, to: Point): void {
-    this.ctx.strokeStyle = INK;
+  private segment(from: Point, to: Point, color: string): void {
+    this.ctx.strokeStyle = color;
     this.ctx.lineCap = "round";
     this.ctx.lineWidth = this.width(from, to);
     this.ctx.beginPath();
