@@ -135,3 +135,70 @@ A refused file is left untouched. Folio does not repair, migrate or partially lo
   count, a layer list or an offset table. A later multi-page document can keep the same envelope and
   change the JSON root, with a new `format` and `version`, so existing `.folio` files stay readable by
   the build that wrote them.
+
+---
+
+## Screen annotation session, version 1
+
+Screen annotations use a separate, plain JSON document. There is no gzip envelope: an exported
+session is meant to be read, diffed and parsed without Folio. The Rust core owns the shape in
+`crates/folio-core/src/annotations.rs`; this section is the contract.
+
+An annotation export is a pair of sibling files: a transparent PNG and a JSON session whose name is
+the PNG path with a `.json` extension. The PNG carries the pixels; the JSON carries the canvas
+geometry and the strokes. The PNG has no background fill, so its alpha channel is zero outside the
+ink. The JSON does not embed the PNG or the content of the windows below the overlay.
+
+### Top level
+
+| Field | Type | Meaning |
+|---|---|---|
+| `format` | string | `folio.annotations/1`. |
+| `version` | integer | `1`. Unknown values are refused. |
+| `width` | number | Overlay width in CSS pixels at 100% zoom. Positive and finite. |
+| `height` | number | Overlay height in CSS pixels at 100% zoom. Positive and finite. |
+| `strokes` | array | Strokes in drawing order. May be empty. |
+
+A stroke has the same shape as a page stroke: `{ "points": [...], "color": "#RRGGBB" }`. Points use
+the same `x`, `y`, `pressure`, `tilt_x`, `tilt_y` and `time_us` fields and constraints as the page
+format, including non-decreasing timestamps across the whole session. Coordinates are relative to
+the overlay's top-left corner and are not scaled or rounded on export. The colour must be exactly
+`#` followed by six ASCII hexadecimal digits. A stroke without a colour reads as `#1b1725`, the
+same compatibility default as a version 1 page stroke.
+
+The JSON `format` and `version` pair is independent from `folio.page/2`. A reader must not treat an
+annotation session as a page, and the writer must not wrap it in the page gzip envelope.
+
+### Complete example
+
+```json
+{
+  "format": "folio.annotations/1",
+  "version": 1,
+  "width": 1920.0,
+  "height": 1080.0,
+  "strokes": [
+    {
+      "points": [
+        { "x": 10.5, "y": 20.25, "pressure": 0.5, "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 1700000000123 },
+        { "x": 14.75, "y": 24.0, "pressure": 0.5, "tilt_x": 0.0, "tilt_y": 0.0, "time_us": 1700000000888 }
+      ],
+      "color": "#dc2626"
+    }
+  ]
+}
+```
+
+### Reader rules
+
+A reader MUST:
+
+1. parse the plain JSON document and check `format` and `version` before the body;
+2. refuse an unsupported format or version, malformed JSON, a missing required field, non-finite or
+   non-positive dimensions, a non-finite coordinate, a pressure outside `[0, 1]`, an invalid
+   `#RRGGBB` colour, or a `time_us` that decreases anywhere in the session;
+3. ignore fields it does not know, so an additive field does not break older readers;
+4. never overwrite a session it could not read.
+
+The session is a record of the annotation layer. It is not a screenshot, not a page, and not proof
+that an annotation was visible in a recording.

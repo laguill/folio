@@ -26,6 +26,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Folder…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Default folder…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Updates" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Annotate screen" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(
       "Saving and reopening need the desktop app.",
     );

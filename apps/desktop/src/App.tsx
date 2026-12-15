@@ -15,6 +15,7 @@ import {
   type UpdateDownloadEvent,
   watchEnabled,
 } from "./folio";
+import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
 import { Paper } from "./paper";
 import { type DrawnShape, SHAPE_LABELS, type ShapeKind } from "./shapes";
 
@@ -99,6 +100,14 @@ export function App() {
     if (!paperRef.current) return;
     try {
       setStatus(`Saved ${await savePage(paperRef.current.toPage(), folder)}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function annotateScreen() {
+    try {
+      await toggleOverlay();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     }
@@ -227,6 +236,14 @@ export function App() {
           </div>
         </div>
         <div className="actions">
+          <button
+            type="button"
+            onClick={() => void annotateScreen()}
+            disabled={!overlayAvailable}
+            title="Draw above other applications (Ctrl+Shift+A)"
+          >
+            Annotate screen
+          </button>
           <button type="button" onClick={open} disabled={!isDesktop}>
             Open
           </button>

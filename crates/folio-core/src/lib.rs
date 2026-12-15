@@ -17,8 +17,10 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
 
+mod annotations;
 mod render;
 
+pub use annotations::{ANNOTATION_FORMAT, ANNOTATION_VERSION, AnnotationError, AnnotationSession};
 pub use render::{Stats, render_svg, stats};
 
 /// Value of [`Page::format`] for every page this build writes.
@@ -319,7 +321,7 @@ impl Page {
 }
 
 /// True for exactly `#` followed by six ASCII hexadecimal digits.
-fn is_hex_color(color: &str) -> bool {
+pub(crate) fn is_hex_color(color: &str) -> bool {
     color.len() == 7
         && color.starts_with('#')
         && color.as_bytes()[1..]

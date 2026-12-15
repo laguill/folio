@@ -15,6 +15,22 @@
         "title": "Folio",
         "width": 1280,
         "height": 900
+      },
+      {
+        "label": "overlay",
+        "title": "Folio annotations",
+        "url": "overlay.html",
+        "width": 1280,
+        "height": 900,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "maximized": true,
+        "shadow": false,
+        "focus": false,
+        "resizable": false
       }
     ],
     "security": {
