@@ -194,6 +194,35 @@ describe("AnnotationCanvas", () => {
     surface.destroy();
   });
 
+  it("continues timestamps after restoring a session from another process", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const canvas = canvasWithSize();
+    const surface = new AnnotationCanvas(canvas);
+    surface.loadSession(
+      session([
+        {
+          color: "#15803d",
+          points: [
+            { x: 4, y: 5, pressure: 0.5, tilt_x: 0, tilt_y: 0, time_us: 1_800_000_000_000_000 },
+          ],
+        },
+      ]),
+    );
+
+    draw(canvas, [
+      [1, 1],
+      [2, 2],
+    ]);
+
+    const times = surface
+      .toSession()
+      .strokes.flatMap((stroke) => stroke.points.map((point) => point.time_us));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times.at(-1)).toBeGreaterThan(1_800_000_000_000_000);
+    now.mockRestore();
+    surface.destroy();
+  });
+
   it("exports a transparent PNG data URL without painting a background", () => {
     const canvas = canvasWithSize();
     const context = fakeContext();

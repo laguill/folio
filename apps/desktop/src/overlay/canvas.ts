@@ -22,6 +22,7 @@ export class AnnotationCanvas {
   private observer: ResizeObserver;
   private color = OVERLAY_DEFAULT_INK;
   private liveColor = OVERLAY_DEFAULT_INK;
+  private lastTimeUs = 0;
   private mode: OverlayMode = "drawing";
   private ratio = 1;
   private cssWidth = 1;
@@ -72,6 +73,12 @@ export class AnnotationCanvas {
 
   loadSession(session: AnnotationSession): void {
     this.history.replace(session.strokes);
+    this.lastTimeUs = 0;
+    for (const stroke of session.strokes) {
+      for (const point of stroke.points) {
+        this.lastTimeUs = Math.max(this.lastTimeUs, point.time_us);
+      }
+    }
     this.live = null;
     this.draw();
     this.notify();
@@ -152,13 +159,16 @@ export class AnnotationCanvas {
 
   private sample(event: PointerEvent): Point {
     const rect = this.canvas.getBoundingClientRect();
+    // Restored sessions come from an earlier process. A wall clock plus a
+    // monotonic guard keeps new samples after the restored ones.
+    this.lastTimeUs = Math.max(Date.now() * 1000, this.lastTimeUs + 1);
     return {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
       pressure: event.pointerType === "pen" ? event.pressure : 0.5,
       tilt_x: event.tiltX ?? 0,
       tilt_y: event.tiltY ?? 0,
-      time_us: Math.round(event.timeStamp * 1000),
+      time_us: this.lastTimeUs,
     };
   }
 
