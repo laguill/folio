@@ -12,6 +12,7 @@ import {
   watchEnabled,
 } from "./folio";
 import { applyGesture, emptyPage, type PageState } from "./page-ops";
+import { DEFAULT_PAPER, type PaperStyle, paintPaper } from "./paper-theme";
 import { type Anchor, place } from "./resample";
 import { type DrawnShape, recognizeShape, type ShapeKind } from "./shapes";
 import { latencyLine, liveLine, strokeLine } from "./watch";
@@ -53,6 +54,7 @@ export class Paper {
   private tool: Tool = "pen";
   private erasing = false;
   private ops: PageState = emptyPage();
+  private paper: PaperStyle = DEFAULT_PAPER;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -120,6 +122,11 @@ export class Paper {
 
   setColor(color: string): void {
     this.color = color;
+  }
+
+  setPaperStyle(style: PaperStyle): void {
+    this.paper = style;
+    this.draw();
   }
 
   setShapeMode(enabled: boolean): void {
@@ -330,7 +337,7 @@ export class Paper {
   }
 
   private draw(): void {
-    this.ctx.clearRect(0, 0, this.page.width, this.page.height);
+    paintPaper(this.ctx, this.page.width, this.page.height, this.paper);
     for (const stroke of this.page.strokes) this.stroke(stroke);
     if (this.live) this.stroke({ points: this.live, color: this.liveColor });
   }

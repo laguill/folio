@@ -14,6 +14,7 @@ vi.mock("./paper", () => ({
     }
     setPage() {}
     setColor() {}
+    setPaperStyle() {}
     setShapeMode() {}
     setShape() {}
     setFolder() {}
