@@ -3,3 +3,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+minimumReleaseAgeExclude:
+  - '@tanstack/hotkeys@1.0.0'
+  - '@tanstack/react-hotkeys@1.0.0'
