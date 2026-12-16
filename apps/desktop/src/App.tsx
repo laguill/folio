@@ -24,6 +24,7 @@ import {
 import { i18n, isLocale, type Locale, resolveLocale } from "./i18n";
 import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
 import { Paper } from "./paper";
+import { DEFAULT_PAPER, PAPER_THEMES, type PaperStyle, type PaperTheme } from "./paper-theme";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
 
@@ -74,6 +75,7 @@ export function App() {
   const [bare, setBare] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
+  const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -92,6 +94,7 @@ export function App() {
         setCanUndo(paperRef.current?.canUndo() ?? false);
       },
     );
+    paper.setPaperStyle(readPaperStyle());
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
@@ -304,6 +307,12 @@ export function App() {
     }
   }
 
+  function choosePaper(next: PaperStyle) {
+    setPaper(next);
+    paperRef.current?.setPaperStyle(next);
+    writePaperStyle(next);
+  }
+
   useHotkeys(
     [
       { hotkey: "Mod+S", callback: () => void save() },
@@ -441,6 +450,30 @@ export function App() {
             ))}
           </select>
         </div>
+        <div className="tool-group">
+          <span className="tool-label" id="paper-label">
+            {t("paper.label")}
+          </span>
+          <select
+            aria-labelledby="paper-label"
+            value={paper.theme}
+            onChange={(event) => choosePaper({ ...paper, theme: event.target.value as PaperTheme })}
+          >
+            {(Object.keys(PAPER_THEMES) as PaperTheme[]).map((theme) => (
+              <option key={theme} value={theme}>
+                {t(`paper.${theme}`)}
+              </option>
+            ))}
+          </select>
+          <input
+            className="color-picker"
+            type="color"
+            aria-label={t("paper.tone")}
+            title={t("paper.tone")}
+            value={paper.tone}
+            onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
+          />
+        </div>
         <div className="tool-group folders">
           <button
             type="button"
@@ -503,4 +536,28 @@ export function App() {
       </p>
     </main>
   );
+}
+
+const PAPER_STORAGE = "folio.paper.style";
+
+/** Reads the saved sheet style, falling back to the cosy ruled default. */
+function readPaperStyle(): PaperStyle {
+  try {
+    const stored = localStorage.getItem(PAPER_STORAGE);
+    if (!stored) return DEFAULT_PAPER;
+    const parsed = JSON.parse(stored) as Partial<PaperStyle>;
+    const theme = parsed.theme;
+    if (!theme || !(theme in PAPER_THEMES)) return DEFAULT_PAPER;
+    return { theme, tone: typeof parsed.tone === "string" ? parsed.tone : DEFAULT_PAPER.tone };
+  } catch {
+    return DEFAULT_PAPER;
+  }
+}
+
+function writePaperStyle(style: PaperStyle): void {
+  try {
+    localStorage.setItem(PAPER_STORAGE, JSON.stringify(style));
+  } catch {
+    // A full or blocked store must not stop drawing.
+  }
 }

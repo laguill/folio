@@ -16,6 +16,15 @@ const en = {
     undo: "Undo",
     undoHint: "Undo the last gesture (Ctrl+Z)",
   },
+  paper: {
+    label: "Paper",
+    tone: "Sheet colour",
+    plain: "Plain",
+    ruled: "Ruled",
+    grid: "Squares",
+    "small-grid": "Small squares",
+    bullets: "Bullet journal",
+  },
   actions: {
     open: "Open",
     save: "Save",

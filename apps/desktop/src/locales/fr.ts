@@ -18,6 +18,15 @@ const fr: MessageCatalog = {
     undo: "Annuler",
     undoHint: "Annuler le dernier geste (Ctrl+Z)",
   },
+  paper: {
+    label: "Papier",
+    tone: "Couleur de la feuille",
+    plain: "Uni",
+    ruled: "Lignes",
+    grid: "Carreaux",
+    "small-grid": "Petits carreaux",
+    bullets: "Bullet journal",
+  },
   actions: {
     open: "Ouvrir",
     save: "Enregistrer",
