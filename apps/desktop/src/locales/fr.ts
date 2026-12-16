@@ -4,6 +4,20 @@ const fr: MessageCatalog = {
   app: {
     tagline: "Écrivez à la vitesse de la pensée",
   },
+  header: {
+    pageName: "Page 1",
+    saved: "Enregistrée",
+    unsaved: "Modifications non enregistrées",
+  },
+  palette: {
+    label: "Outils",
+    pen: "Stylo",
+    penHint: "Écrire (P)",
+    eraser: "Gomme",
+    eraserHint: "Effacer un trait entier sous la pointe (E)",
+    undo: "Annuler",
+    undoHint: "Annuler le dernier geste (Ctrl+Z)",
+  },
   actions: {
     open: "Ouvrir",
     save: "Enregistrer",
@@ -12,6 +26,8 @@ const fr: MessageCatalog = {
     updates: "Mises à jour",
     updatesHint: "Rechercher une nouvelle version de Folio",
     checking: "Vérification…",
+    focus: "Papier seul",
+    focusHint: "Masquer toutes les barres et ne garder que la page (F, Échap les ramène)",
   },
   language: {
     label: "Langue",
@@ -66,6 +82,7 @@ const fr: MessageCatalog = {
     defaultLabel: "Par défaut : {{folder}}",
   },
   status: {
+    undo: "Annulé.",
     blank: "Page blanche. Dessinez avec le stylet.",
     freehandKept: "Trait à main levée conservé.",
     shapeRecognised: "Forme reconnue : {{shape}}.",

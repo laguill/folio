@@ -2,6 +2,20 @@ const en = {
   app: {
     tagline: "Write at the speed of thought",
   },
+  header: {
+    pageName: "Page 1",
+    saved: "Saved",
+    unsaved: "Unsaved changes",
+  },
+  palette: {
+    label: "Tools",
+    pen: "Pen",
+    penHint: "Write (P)",
+    eraser: "Eraser",
+    eraserHint: "Remove a whole stroke under the tip (E)",
+    undo: "Undo",
+    undoHint: "Undo the last gesture (Ctrl+Z)",
+  },
   actions: {
     open: "Open",
     save: "Save",
@@ -10,6 +24,8 @@ const en = {
     updates: "Updates",
     updatesHint: "Check the release feed for a newer Folio",
     checking: "Checking…",
+    focus: "Paper only",
+    focusHint: "Hide every bar and keep the page alone (F, Escape brings them back)",
   },
   language: {
     label: "Language",
@@ -64,6 +80,7 @@ const en = {
     defaultLabel: "Default: {{folder}}",
   },
   status: {
+    undo: "Undone.",
     blank: "Blank page. Draw with the stylus.",
     freehandKept: "Freehand stroke kept.",
     shapeRecognised: "{{shape}} recognised.",
