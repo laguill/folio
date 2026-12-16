@@ -1,3 +1,4 @@
+import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackgroundBeams } from "./components/ui/background-beams";
@@ -303,37 +304,18 @@ export function App() {
     }
   }
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const meta = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
-      if (meta && key === "s") {
-        event.preventDefault();
-        void save();
-        return;
-      }
-      if (meta && key === "o") {
-        event.preventDefault();
-        void open();
-        return;
-      }
-      if (meta && key === "z") {
-        event.preventDefault();
-        undo();
-        return;
-      }
-      if (event.key === "Escape") {
-        setBare(false);
-        return;
-      }
-      if (meta || event.altKey) return;
-      if (key === "p") chooseTool("pen");
-      if (key === "e") chooseTool("eraser");
-      if (key === "f") toggleBare();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  useHotkeys(
+    [
+      { hotkey: "Mod+S", callback: () => void save() },
+      { hotkey: "Mod+O", callback: () => void open() },
+      { hotkey: "Mod+Z", callback: undo },
+      { hotkey: "Escape", callback: () => setBare(false) },
+      { hotkey: "F", callback: toggleBare },
+      { hotkey: "P", callback: () => chooseTool("pen") },
+      { hotkey: "E", callback: () => chooseTool("eraser") },
+    ],
+    { preventDefault: true },
+  );
 
   const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
   const folderLabel = folder ?? t("folders.app");

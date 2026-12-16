@@ -1,4 +1,4 @@
-import { ERASE_RADIUS, strokeHit, type Tool } from "./erase";
+import type { Tool } from "./erase";
 import {
   DEFAULT_INK,
   newPage,
@@ -11,6 +11,7 @@ import {
   watch,
   watchEnabled,
 } from "./folio";
+import { applyGesture, emptyPage, type PageState } from "./page-ops";
 import { type Anchor, place } from "./resample";
 import { type DrawnShape, recognizeShape, type ShapeKind } from "./shapes";
 import { latencyLine, liveLine, strokeLine } from "./watch";
@@ -22,8 +23,6 @@ const PEN_FRESH_MS = 50;
 const TILT_DEGREES = 90;
 /** Upper bound on buffered evdev samples, so a stalled pointer cannot grow memory. */
 const MAX_PENDING = 64;
-/** Undo depth, in gestures. Enough to fix a slip, small enough to stay cheap. */
-const HISTORY_LIMIT = 50;
 /** Interval between two live watch lines, in milliseconds. */
 const WATCH_INTERVAL_MS = 250;
 /**
@@ -53,7 +52,7 @@ export class Paper {
   private folder: string | null = null;
   private tool: Tool = "pen";
   private erasing = false;
-  private history: Stroke[][] = [];
+  private ops: PageState = emptyPage();
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -115,6 +114,7 @@ export class Paper {
         color: stroke.color || DEFAULT_INK,
       })),
     };
+    this.ops = emptyPage();
     this.draw();
   }
 
@@ -140,40 +140,34 @@ export class Paper {
 
   /** Restores the strokes as they were before the last gesture, and says whether it did. */
   undo(): boolean {
-    const previous = this.history.pop();
-    if (!previous) return false;
-    this.page.strokes = previous;
-    this.live = null;
-    this.draw();
-    this.onChange?.();
+    const next = applyGesture(this.ops, { kind: "undo" });
+    if (next === this.ops) return false;
+    this.commit(next);
     return true;
   }
 
   canUndo(): boolean {
-    return this.history.length > 0;
+    return this.ops.past.length > 0;
   }
 
-  /** Remembers the current strokes, so the next gesture can be undone. */
-  private snapshot(): void {
-    this.history.push([...this.page.strokes]);
-    if (this.history.length > HISTORY_LIMIT) this.history.shift();
+  /** Adopts a new page state and repaints. */
+  private commit(next: PageState): void {
+    this.ops = next;
+    this.page.strokes = next.strokes;
+    this.live = null;
+    this.draw();
+    this.onChange?.();
   }
 
   private eraseAt(x: number, y: number): void {
-    const kept = this.page.strokes.filter(
-      (stroke) => !strokeHit(stroke.points, x, y, ERASE_RADIUS),
-    );
-    if (kept.length === this.page.strokes.length) return;
-    this.page.strokes = kept;
-    this.draw();
-    this.onChange?.();
+    const next = applyGesture(this.ops, { kind: "erase", x, y });
+    if (next !== this.ops) this.commit(next);
   }
 
   private down = (event: PointerEvent) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     this.canvas.setPointerCapture(event.pointerId);
     if (this.tool === "eraser") {
-      this.snapshot();
       this.erasing = true;
       const rect = this.canvas.getBoundingClientRect();
       this.eraseAt(event.clientX - rect.left, event.clientY - rect.top);
@@ -234,11 +228,11 @@ export class Paper {
       if (result) stroke = { points: result.points, color: this.liveColor };
       this.onShape?.(result?.kind ?? null);
     }
-    this.snapshot();
-    this.page.strokes.push(stroke);
     this.live = null;
     this.anchor = null;
     this.pending = [];
+    this.ops = applyGesture(this.ops, { kind: "draw", stroke });
+    this.page.strokes = this.ops.strokes;
     this.onChange?.();
     if (this.canvas.hasPointerCapture(event.pointerId)) {
       this.canvas.releasePointerCapture(event.pointerId);
