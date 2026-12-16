@@ -7,7 +7,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, Position, Size};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const PAGE_FILE_NAME: &str = "page.folio";
@@ -190,10 +190,30 @@ fn show_overlay_impl(app: &tauri::AppHandle) -> Result<bool, String> {
     // A visible overlay that ignored clicks would be hard to recover without
     // the shortcut. Always show it in drawing mode.
     set_overlay_mode_impl(app, OverlayMode::Drawing)?;
+    cover_monitor(&window)?;
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())?;
     let _ = app.emit("overlay-visibility", true);
     Ok(true)
+}
+
+/// Stretches the overlay over the monitor it belongs to.
+///
+/// `maximized: true` in the configuration is not honoured on Wayland, where the window opened in
+/// a small frame instead of covering the screen, so the geometry is set explicitly when the
+/// overlay is shown. Fullscreen is avoided on purpose: some compositors paint a fullscreen
+/// window opaque, which would hide the very screen the user wants to annotate.
+fn cover_monitor(window: &tauri::WebviewWindow) -> Result<(), String> {
+    let Some(monitor) = window.current_monitor().map_err(|error| error.to_string())? else {
+        return Ok(());
+    };
+    window
+        .set_position(tauri::Position::Physical(*monitor.position()))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_size(tauri::Size::Physical(*monitor.size()))
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 fn hide_overlay_impl(app: &tauri::AppHandle) -> Result<bool, String> {
