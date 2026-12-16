@@ -204,7 +204,10 @@ fn show_overlay_impl(app: &tauri::AppHandle) -> Result<bool, String> {
 /// overlay is shown. Fullscreen is avoided on purpose: some compositors paint a fullscreen
 /// window opaque, which would hide the very screen the user wants to annotate.
 fn cover_monitor(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let Some(monitor) = window.current_monitor().map_err(|error| error.to_string())? else {
+    let Some(monitor) = window
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+    else {
         return Ok(());
     };
     window
