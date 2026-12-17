@@ -24,7 +24,13 @@ import {
 import { i18n, isLocale, type Locale, resolveLocale } from "./i18n";
 import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
 import { Paper } from "./paper";
-import { DEFAULT_PAPER, PAPER_THEMES, type PaperStyle, type PaperTheme } from "./paper-theme";
+import {
+  DEFAULT_PAPER,
+  PAPER_THEMES,
+  PAPER_TONES,
+  type PaperStyle,
+  type PaperTheme,
+} from "./paper-theme";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
 
@@ -465,14 +471,28 @@ export function App() {
               </option>
             ))}
           </select>
-          <input
-            className="color-picker"
-            type="color"
-            aria-label={t("paper.tone")}
-            title={t("paper.tone")}
-            value={paper.tone}
-            onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
-          />
+          <fieldset className="swatches" aria-label={t("paper.tone")}>
+            {PAPER_TONES.map((tone) => (
+              <button
+                key={tone.id}
+                type="button"
+                className="swatch"
+                style={{ backgroundColor: tone.value }}
+                aria-label={t(`paper.tones.${tone.id}`)}
+                aria-pressed={paper.tone === tone.value}
+                title={t(`paper.tones.${tone.id}`)}
+                onClick={() => choosePaper({ ...paper, tone: tone.value })}
+              />
+            ))}
+            <input
+              className="color-picker"
+              type="color"
+              aria-label={t("paper.tone")}
+              title={t("paper.tone")}
+              value={paper.tone}
+              onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
+            />
+          </fieldset>
         </div>
         <div className="tool-group folders">
           <button

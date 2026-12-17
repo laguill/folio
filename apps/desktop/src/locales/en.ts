@@ -19,11 +19,18 @@ const en = {
   paper: {
     label: "Paper",
     tone: "Sheet colour",
+    tones: {
+      cream: "Cream",
+      ivory: "Ivory",
+      sepia: "Sepia",
+      sage: "Sage",
+      sand: "Sand",
+    },
     plain: "Plain",
-    ruled: "Ruled",
-    grid: "Squares",
-    "small-grid": "Small squares",
-    bullets: "Bullet journal",
+    ruled: "Ruled 8 mm",
+    seyes: "Séyès, 8 mm squares",
+    grid: "Small squares 5 mm",
+    dots: "Dots 5 mm",
   },
   actions: {
     open: "Open",

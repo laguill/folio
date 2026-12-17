@@ -21,11 +21,18 @@ const fr: MessageCatalog = {
   paper: {
     label: "Papier",
     tone: "Couleur de la feuille",
+    tones: {
+      cream: "Crème",
+      ivory: "Ivoire",
+      sepia: "Sépia",
+      sage: "Sauge",
+      sand: "Sable",
+    },
     plain: "Uni",
-    ruled: "Lignes",
-    grid: "Carreaux",
-    "small-grid": "Petits carreaux",
-    bullets: "Bullet journal",
+    ruled: "Lignes 8 mm",
+    seyes: "Séyès, grands carreaux",
+    grid: "Petits carreaux 5 mm",
+    dots: "Pointillés 5 mm",
   },
   actions: {
     open: "Ouvrir",
