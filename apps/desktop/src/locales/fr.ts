@@ -18,6 +18,12 @@ const fr: MessageCatalog = {
     undo: "Annuler",
     undoHint: "Annuler le dernier geste (Ctrl+Z)",
   },
+  page: {
+    label: "Format de page",
+    a4: "A4",
+    a5: "A5",
+    infinite: "Infinie",
+  },
   paper: {
     label: "Papier",
     tone: "Couleur de la feuille",

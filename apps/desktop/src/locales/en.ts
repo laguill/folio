@@ -16,6 +16,12 @@ const en = {
     undo: "Undo",
     undoHint: "Undo the last gesture (Ctrl+Z)",
   },
+  page: {
+    label: "Page size",
+    a4: "A4",
+    a5: "A5",
+    infinite: "Infinite",
+  },
   paper: {
     label: "Paper",
     tone: "Sheet colour",
