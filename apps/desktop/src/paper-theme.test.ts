@@ -1,39 +1,56 @@
 import { describe, expect, it } from "vitest";
 
-import { PAPER_THEMES, paperGeometry } from "./paper-theme";
+import { MM, paperMarks, SEYES_MARGIN_MM } from "./paper-theme";
 
-describe("paperGeometry", () => {
+describe("paperMarks", () => {
   it("leaves plain paper empty", () => {
-    expect(paperGeometry("plain", 500, 500)).toEqual({ rows: [], columns: [] });
+    expect(paperMarks("plain", 500, 500)).toEqual({
+      fineRows: [],
+      strongRows: [],
+      columns: [],
+      dots: [],
+      margin: null,
+    });
   });
 
-  it("draws rows only on ruled paper", () => {
-    const geometry = paperGeometry("ruled", 100, 100);
-    expect(geometry.rows).toEqual([34, 68]);
-    expect(geometry.columns).toEqual([]);
+  it("draws ruled lines every 8 mm", () => {
+    const marks = paperMarks("ruled", 100, 80);
+    expect(marks.strongRows).toHaveLength(2);
+    expect(marks.strongRows[0]).toBeCloseTo(8 * MM, 5);
+    expect(marks.fineRows).toEqual([]);
+    expect(marks.columns).toEqual([]);
   });
 
-  it("draws squares on both grid themes, at their own spacing", () => {
-    const grid = paperGeometry("grid", 60, 60);
-    expect(grid.rows).toEqual([28, 56]);
-    expect(grid.columns).toEqual([28, 56]);
+  it("draws Séyès as 8 mm majors, 2 mm fines, 8 mm columns and a 32 mm red margin", () => {
+    const width = 300;
+    const height = 200;
+    const marks = paperMarks("seyes", width, height);
 
-    const small = paperGeometry("small-grid", 45, 45);
-    expect(small.rows).toEqual([14, 28, 42]);
-    expect(small.columns).toEqual([14, 28, 42]);
+    expect(marks.strongRows[0]).toBeCloseTo(8 * MM, 5);
+    expect(marks.fineRows[0]).toBeCloseTo(2 * MM, 5);
+    // 2 mm fines coincide with an 8 mm major every fourth step; those are skipped.
+    expect(marks.fineRows.filter((row) => Math.abs(row - 8 * MM) < 0.5)).toEqual([]);
+    expect(marks.fineRows[1]).toBeCloseTo(4 * MM, 5);
+    expect(marks.columns[0]).toBeCloseTo(8 * MM, 5);
+    expect(marks.margin).toBeCloseTo(SEYES_MARGIN_MM * MM, 5);
   });
 
-  it("puts bullet dots on every intersection", () => {
-    const dots = paperGeometry("bullets", 45, 25);
-    expect(dots.rows).toEqual([20]);
-    expect(dots.columns).toEqual([20, 40]);
+  it("draws petits carreaux every 5 mm on both axes", () => {
+    const marks = paperMarks("grid", 60, 60);
+    expect(marks.strongRows[0]).toBeCloseTo(5 * MM, 5);
+    expect(marks.columns[0]).toBeCloseTo(5 * MM, 5);
   });
 
-  it("never draws on the edge of the page", () => {
-    for (const theme of Object.keys(PAPER_THEMES) as (keyof typeof PAPER_THEMES)[]) {
-      const { rows, columns } = paperGeometry(theme, 100, 100);
-      expect(rows.every((row) => row < 100)).toBe(true);
-      expect(columns.every((column) => column < 100)).toBe(true);
-    }
+  it("places bullet dots on the 5 mm intersections", () => {
+    const marks = paperMarks("dots", 60, 60);
+    expect(marks.dots.length).toBeGreaterThan(0);
+    expect(marks.dots[0].x).toBeCloseTo(5 * MM, 5);
+    expect(marks.dots[0].y).toBeCloseTo(5 * MM, 5);
+  });
+
+  it("drops a margin wider than the sheet and never marks the edge", () => {
+    const narrow = paperMarks("seyes", 20, 60);
+    expect(narrow.margin).toBeNull();
+    for (const row of [...narrow.strongRows, ...narrow.fineRows]) expect(row).toBeLessThan(60);
   });
 });

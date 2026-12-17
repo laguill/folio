@@ -12,6 +12,7 @@ import {
   watchEnabled,
 } from "./folio";
 import { applyGesture, emptyPage, type PageState } from "./page-ops";
+import { type PageSize, pageDimensions } from "./page-size";
 import { DEFAULT_PAPER, type PaperStyle, paintPaper } from "./paper-theme";
 import { type Anchor, place } from "./resample";
 import { type DrawnShape, recognizeShape, type ShapeKind } from "./shapes";
@@ -55,6 +56,7 @@ export class Paper {
   private erasing = false;
   private ops: PageState = emptyPage();
   private paper: PaperStyle = DEFAULT_PAPER;
+  private pageSize: PageSize = "infinite";
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -66,7 +68,7 @@ export class Paper {
     this.ctx = ctx;
     this.page = newPage(0, 0);
     this.observer = new ResizeObserver(() => this.fit());
-    this.observer.observe(canvas);
+    this.observer.observe(canvas.parentElement ?? canvas);
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.down);
     canvas.addEventListener("pointermove", this.move);
@@ -127,6 +129,12 @@ export class Paper {
   setPaperStyle(style: PaperStyle): void {
     this.paper = style;
     this.draw();
+  }
+
+  /** Chooses the page size; A4 and A5 are fixed sheets, infinite fills the shell. */
+  setPageSize(size: PageSize): void {
+    this.pageSize = size;
+    this.fit();
   }
 
   setShapeMode(enabled: boolean): void {
@@ -326,13 +334,20 @@ export class Paper {
   }
 
   private fit(): void {
-    const rect = this.canvas.getBoundingClientRect();
+    const parent = this.canvas.parentElement;
+    const viewport = {
+      width: parent?.clientWidth ?? this.canvas.clientWidth,
+      height: parent?.clientHeight ?? this.canvas.clientHeight,
+    };
+    const dimensions = pageDimensions(this.pageSize, viewport);
+    this.canvas.style.width = `${dimensions.width}px`;
+    this.canvas.style.height = `${dimensions.height}px`;
     const ratio = window.devicePixelRatio || 1;
-    this.canvas.width = Math.max(1, Math.round(rect.width * ratio));
-    this.canvas.height = Math.max(1, Math.round(rect.height * ratio));
+    this.canvas.width = Math.max(1, Math.round(dimensions.width * ratio));
+    this.canvas.height = Math.max(1, Math.round(dimensions.height * ratio));
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.page.width = rect.width;
-    this.page.height = rect.height;
+    this.page.width = dimensions.width;
+    this.page.height = dimensions.height;
     this.draw();
   }
 

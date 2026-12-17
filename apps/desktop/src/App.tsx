@@ -23,8 +23,15 @@ import {
 } from "./folio";
 import { i18n, isLocale, type Locale, resolveLocale } from "./i18n";
 import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
+import { type PageSize, sizeOfPage } from "./page-size";
 import { Paper } from "./paper";
-import { DEFAULT_PAPER, PAPER_THEMES, type PaperStyle, type PaperTheme } from "./paper-theme";
+import {
+  DEFAULT_PAPER,
+  PAPER_THEMES,
+  PAPER_TONES,
+  type PaperStyle,
+  type PaperTheme,
+} from "./paper-theme";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
 
@@ -76,6 +83,7 @@ export function App() {
   const [dirty, setDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
+  const [pageSize, setPageSizeState] = useState<PageSize>(readPageSize());
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -95,6 +103,7 @@ export function App() {
       },
     );
     paper.setPaperStyle(readPaperStyle());
+    paper.setPageSize(readPageSize());
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
@@ -184,6 +193,10 @@ export function App() {
         setStatus({ kind: "key", key: "status.noPage" });
         return;
       }
+      const size = sizeOfPage(page.width, page.height);
+      setPageSizeState(size);
+      writePageSize(size);
+      paperRef.current.setPageSize(size);
       paperRef.current.setPage(page);
       setDirty(false);
       setCanUndo(false);
@@ -305,6 +318,12 @@ export function App() {
       setUpdateBusy(false);
       setUpdateProgress(null);
     }
+  }
+
+  function choosePageSize(next: PageSize) {
+    setPageSizeState(next);
+    paperRef.current?.setPageSize(next);
+    writePageSize(next);
   }
 
   function choosePaper(next: PaperStyle) {
@@ -451,6 +470,20 @@ export function App() {
           </select>
         </div>
         <div className="tool-group">
+          <span className="tool-label" id="page-label">
+            {t("page.label")}
+          </span>
+          <select
+            aria-labelledby="page-label"
+            value={pageSize}
+            onChange={(event) => choosePageSize(event.target.value as PageSize)}
+          >
+            <option value="a4">{t("page.a4")}</option>
+            <option value="a5">{t("page.a5")}</option>
+            <option value="infinite">{t("page.infinite")}</option>
+          </select>
+        </div>
+        <div className="tool-group">
           <span className="tool-label" id="paper-label">
             {t("paper.label")}
           </span>
@@ -465,14 +498,28 @@ export function App() {
               </option>
             ))}
           </select>
-          <input
-            className="color-picker"
-            type="color"
-            aria-label={t("paper.tone")}
-            title={t("paper.tone")}
-            value={paper.tone}
-            onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
-          />
+          <fieldset className="swatches" aria-label={t("paper.tone")}>
+            {PAPER_TONES.map((tone) => (
+              <button
+                key={tone.id}
+                type="button"
+                className="swatch"
+                style={{ backgroundColor: tone.value }}
+                aria-label={t(`paper.tones.${tone.id}`)}
+                aria-pressed={paper.tone === tone.value}
+                title={t(`paper.tones.${tone.id}`)}
+                onClick={() => choosePaper({ ...paper, tone: tone.value })}
+              />
+            ))}
+            <input
+              className="color-picker"
+              type="color"
+              aria-label={t("paper.tone")}
+              title={t("paper.tone")}
+              value={paper.tone}
+              onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
+            />
+          </fieldset>
         </div>
         <div className="tool-group folders">
           <button
@@ -557,6 +604,26 @@ function readPaperStyle(): PaperStyle {
 function writePaperStyle(style: PaperStyle): void {
   try {
     localStorage.setItem(PAPER_STORAGE, JSON.stringify(style));
+  } catch {
+    // A full or blocked store must not stop drawing.
+  }
+}
+
+const PAGE_SIZE_STORAGE = "folio.page.size";
+
+function readPageSize(): PageSize {
+  try {
+    const stored = localStorage.getItem(PAGE_SIZE_STORAGE);
+    if (stored === "a4" || stored === "a5" || stored === "infinite") return stored;
+  } catch {
+    // Fall through to the default.
+  }
+  return "a4";
+}
+
+function writePageSize(size: PageSize): void {
+  try {
+    localStorage.setItem(PAGE_SIZE_STORAGE, size);
   } catch {
     // A full or blocked store must not stop drawing.
   }
