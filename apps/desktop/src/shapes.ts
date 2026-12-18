@@ -4,9 +4,13 @@ export type ShapeKind =
   | "auto"
   | "rectangle"
   | "square"
+  | "diamond"
+  | "parallelogram"
+  | "hexagon"
   | "ellipse"
   | "circle"
   | "triangle"
+  | "star"
   | "line"
   | "arrow";
 
@@ -63,6 +67,18 @@ export function recognizeShape(points: Point[], requested: ShapeKind = "auto"): 
 
     if (ring.length === 3) {
       return { kind: "triangle", points: polygon(ring, points) };
+    }
+    if (looksStar(points, ring)) {
+      return build("star", points);
+    }
+    if (ring.length === 4 && areaRatio >= 0.32 && areaRatio <= 0.62) {
+      return build("diamond", points);
+    }
+    if (ring.length === 4 && looksParallelogram(ring)) {
+      return build("parallelogram", points);
+    }
+    if (ring.length === 6 && looksHexagonal(ring, box, areaRatio)) {
+      return build("hexagon", points);
     }
     if (
       ((ring.length === 4 || ring.length === 5) && areaRatio >= 0.6) ||
@@ -295,9 +311,17 @@ function build(kind: DrawnShape, source: Point[]): ShapeResult {
     case "rectangle":
     case "square":
       return { kind, points: rectangle(source, kind === "square") };
+    case "diamond":
+      return { kind, points: polygon(diamondVertices(bounds(source)), source) };
+    case "parallelogram":
+      return { kind, points: polygon(parallelogramVertices(bounds(source)), source) };
+    case "hexagon":
+      return { kind, points: polygon(hexagonVertices(bounds(source)), source) };
     case "ellipse":
     case "circle":
       return { kind, points: ellipse(source, kind === "circle") };
+    case "star":
+      return { kind, points: polygon(starVertices(bounds(source)), source) };
     case "triangle": {
       const box = bounds(source);
       const vertices = [
@@ -341,6 +365,61 @@ function rectangle(source: Point[], square: boolean): Point[] {
     ],
     source,
   );
+}
+
+function diamondVertices(box: Bounds): { x: number; y: number }[] {
+  const centerX = (box.minX + box.maxX) / 2;
+  const centerY = (box.minY + box.maxY) / 2;
+  return [
+    { x: centerX, y: box.minY },
+    { x: box.maxX, y: centerY },
+    { x: centerX, y: box.maxY },
+    { x: box.minX, y: centerY },
+  ];
+}
+
+function parallelogramVertices(box: Bounds): { x: number; y: number }[] {
+  const width = box.maxX - box.minX;
+  const height = box.maxY - box.minY;
+  const skew = Math.min(width * 0.22, height * 0.35);
+  return [
+    { x: box.minX + skew, y: box.minY },
+    { x: box.maxX, y: box.minY },
+    { x: box.maxX - skew, y: box.maxY },
+    { x: box.minX, y: box.maxY },
+  ];
+}
+
+function hexagonVertices(box: Bounds): { x: number; y: number }[] {
+  const centerY = (box.minY + box.maxY) / 2;
+  const inset = Math.min((box.maxX - box.minX) * 0.25, (box.maxY - box.minY) * 0.5);
+  return [
+    { x: box.minX + inset, y: box.minY },
+    { x: box.maxX - inset, y: box.minY },
+    { x: box.maxX, y: centerY },
+    { x: box.maxX - inset, y: box.maxY },
+    { x: box.minX + inset, y: box.maxY },
+    { x: box.minX, y: centerY },
+  ];
+}
+
+function starVertices(box: Bounds): { x: number; y: number }[] {
+  const inner = 0.42;
+  const unit = Array.from({ length: 10 }, (_, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+    const radius = index % 2 === 0 ? 1 : inner;
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  });
+  const minX = Math.min(...unit.map((point) => point.x));
+  const maxX = Math.max(...unit.map((point) => point.x));
+  const minY = Math.min(...unit.map((point) => point.y));
+  const maxY = Math.max(...unit.map((point) => point.y));
+  const width = maxX - minX;
+  const height = maxY - minY;
+  return unit.map((point) => ({
+    x: box.minX + ((point.x - minX) / width) * (box.maxX - box.minX),
+    y: box.minY + ((point.y - minY) / height) * (box.maxY - box.minY),
+  }));
 }
 
 function ellipse(source: Point[], circle: boolean): Point[] {
@@ -440,6 +519,88 @@ function bounds(points: Point[]): Bounds {
     maxY = Math.max(maxY, point.y);
   }
   return { minX, minY, maxX, maxY };
+}
+
+function looksStar(points: Point[], ring: { x: number; y: number }[]): boolean {
+  if (ring.length !== 5) return false;
+  const center = {
+    x: ring.reduce((total, point) => total + point.x, 0) / ring.length,
+    y: ring.reduce((total, point) => total + point.y, 0) / ring.length,
+  };
+  const hullRadii = ring.map((point) => distance(point, center));
+  const outer = Math.max(...hullRadii);
+  const innerHull = Math.min(...hullRadii);
+  if (outer <= 0 || innerHull / outer < 0.78) return false;
+
+  const angles = hullRadii
+    .map((_, index) => Math.atan2(ring[index].y - center.y, ring[index].x - center.x))
+    .sort((left, right) => left - right);
+  let smallestGap = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < angles.length; index += 1) {
+    const next = index === angles.length - 1 ? angles[0] + Math.PI * 2 : angles[index + 1];
+    smallestGap = Math.min(smallestGap, next - angles[index]);
+  }
+  if (smallestGap < 0.55) return false;
+
+  let smallest = Number.POSITIVE_INFINITY;
+  let largest = 0;
+  for (const point of points) {
+    const radius = distance(point, center);
+    smallest = Math.min(smallest, radius);
+    largest = Math.max(largest, radius);
+  }
+  return largest > 0 && smallest / largest <= 0.68;
+}
+
+function looksParallelogram(ring: { x: number; y: number }[]): boolean {
+  if (ring.length !== 4) return false;
+  const edges = ring.map((point, index) => {
+    const next = ring[(index + 1) % ring.length];
+    return { x: next.x - point.x, y: next.y - point.y, length: distance(point, next) };
+  });
+  if (edges.some((edge) => edge.length === 0)) return false;
+  const parallel = (left: (typeof edges)[number], right: (typeof edges)[number]) =>
+    Math.abs(left.x * right.y - left.y * right.x) / (left.length * right.length) <= 0.22;
+  if (!parallel(edges[0], edges[2]) || !parallel(edges[1], edges[3])) return false;
+  if (
+    Math.max(edges[0].length, edges[2].length) / Math.min(edges[0].length, edges[2].length) > 1.7 ||
+    Math.max(edges[1].length, edges[3].length) / Math.min(edges[1].length, edges[3].length) > 1.7
+  ) {
+    return false;
+  }
+  const horizontal = edges.map((edge) => Math.abs(edge.y) <= Math.abs(edge.x) * 0.25);
+  if (horizontal.filter(Boolean).length !== 2 || horizontal[0] !== horizontal[2]) return false;
+  return edges
+    .filter((_, index) => !horizontal[index])
+    .every((edge) => {
+      const slant = Math.abs(edge.x) / Math.abs(edge.y);
+      return slant >= 0.22 && slant <= 1.5;
+    });
+}
+
+function looksHexagonal(ring: { x: number; y: number }[], box: Bounds, areaRatio: number): boolean {
+  if (ring.length !== 6 || areaRatio < 0.55 || areaRatio > 0.88) return false;
+  const expected = hexagonVertices(box);
+  const scale = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+  if (scale <= 0) return false;
+  const used = new Set<number>();
+  let total = 0;
+  for (const point of ring) {
+    let best = Number.POSITIVE_INFINITY;
+    let bestIndex = -1;
+    expected.forEach((vertex, index) => {
+      if (used.has(index)) return;
+      const deviation = distance(point, vertex);
+      if (deviation < best) {
+        best = deviation;
+        bestIndex = index;
+      }
+    });
+    if (bestIndex < 0) return false;
+    used.add(bestIndex);
+    total += best;
+  }
+  return total / ring.length <= scale * 0.18;
 }
 
 function nearSquare(box: Bounds): boolean {
