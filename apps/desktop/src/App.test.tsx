@@ -16,6 +16,7 @@ vi.mock("./paper", () => ({
     setColor() {}
     setPaperStyle() {}
     setPageSize() {}
+    setPressureSettings() {}
     setShapeMode() {}
     setShape() {}
     setFolder() {}
@@ -58,6 +59,21 @@ describe("App", () => {
     expect(shape).toBeEnabled();
     fireEvent.change(shape, { target: { value: "arrow" } });
     expect(shape).toHaveValue("arrow");
+  });
+
+  it("persists the pressure profile and curve", () => {
+    render(<App />);
+    const profile = screen.getByRole("combobox", { name: "Pressure" });
+    const curve = screen.getByRole("combobox", { name: "Pressure curve" });
+    expect(profile).toHaveValue("balanced");
+    expect(curve).toHaveValue("exponential");
+
+    fireEvent.change(profile, { target: { value: "firm" } });
+    fireEvent.change(curve, { target: { value: "logarithmic" } });
+
+    expect(localStorage.getItem("folio.pressure.settings")).toBe(
+      JSON.stringify({ profile: "firm", curve: "logarithmic" }),
+    );
   });
 
   it("switches to French, persists the locale and keeps the same canvas", async () => {

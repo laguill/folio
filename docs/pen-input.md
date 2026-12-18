@@ -5,9 +5,11 @@ Folio reads stylus pressure, tilt and position from Linux evdev because WebKitGT
 The webview still owns the gesture: pointer events open and close a stroke. evdev supplies the axes
 the webview drops and the extra samples inside each pointer interval.
 
-The reader recognises the reference stylus by vendor `28bd`, product `0935`, a device name containing
-`Pen`, and the presence of `ABS_PRESSURE`, `ABS_TILT_X` and `ABS_TILT_Y`. Event numbers change across
-boots and between USB and Bluetooth, so no node path is hard-coded.
+The reader recognises the reference stylus by a device name containing `Pen` and the presence of
+`ABS_PRESSURE`, `ABS_TILT_X` and `ABS_TILT_Y`. Over USB it also checks vendor `28bd` and product
+`0935`; over Bluetooth the uhid node reports bus Bluetooth with zero vendor and product, so that
+pair is accepted by name and axes alone. Event numbers change across boots and between USB and
+Bluetooth, so no node path is hard-coded.
 
 ## Install the udev rule
 
@@ -73,5 +75,14 @@ naming this rule, then retries every two seconds. Folio keeps running and keeps 
 input. The canvas only trusts an evdev sample that is under 50 ms old; after that it returns to the
 pointer values, and no intermediate points are added. Reconnecting the pen is enough: the next scan
 picks it up.
+
+## Pressure response
+
+New samples pass through a response inspired by [allient/folio](https://github.com/allient/folio):
+contact at or below an activation threshold is treated as hover and stored as zero, the rest is
+rescaled and passed through a curve. The toolbar exposes the profile (Soft 0.03, Balanced 0.08,
+Firm 0.16) and the curve (Linear, Exponential, Logarithmic, S-curve); the default is Balanced with
+Exponential and the choice is kept in local storage. Mouse input keeps the neutral 0.5 pressure so
+its stroke width stays unchanged. Existing points keep the pressure already stored in the page.
 
 On Windows the reader does not run; WebView2 delivers pressure and tilt through pointer events.
