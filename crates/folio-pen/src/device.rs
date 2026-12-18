@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use evdev::raw_stream::RawDevice;
-use evdev::{AbsInfo, AbsoluteAxisCode, BusType};
+use evdev::{AbsInfo, AbsoluteAxisCode};
 
-use crate::{AxisRange, Calibration, Decoder, PRODUCT, PenSample, PenState, RawEvent, VENDOR};
+use crate::{AxisRange, Calibration, Decoder, PenSample, PenState, RawEvent};
 
 const INPUT_DIR: &str = "/dev/input";
 const RETRY: Duration = Duration::from_secs(2);
@@ -97,12 +97,12 @@ fn open_pen() -> io::Result<(PathBuf, RawDevice, Calibration)> {
     let error = if denied {
         io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "no readable pen node; install packaging/udev/99-folio-pen.rules if the pen is connected",
+            "no readable pen device; install packaging/udev/99-folio-pen.rules and reconnect the tablet",
         )
     } else {
         io::Error::new(
             io::ErrorKind::NotFound,
-            format!("no pen {VENDOR:04x}:{PRODUCT:04x} in {INPUT_DIR}"),
+            format!("no pen device with absolute pressure in {INPUT_DIR}"),
         )
     };
     Err(error)
@@ -115,36 +115,22 @@ fn is_event_node(path: &Path) -> bool {
 }
 
 fn is_pen(device: &RawDevice) -> bool {
-    let id = device.input_id();
-    let axes = device.supported_absolute_axes().is_some_and(|axes| {
-        axes.contains(AbsoluteAxisCode::ABS_PRESSURE)
-            && axes.contains(AbsoluteAxisCode::ABS_TILT_X)
-            && axes.contains(AbsoluteAxisCode::ABS_TILT_Y)
-    });
-    matches_pen(
-        id.bus_type(),
-        id.vendor(),
-        id.product(),
-        device.name(),
-        axes,
-    )
+    let axes = device.supported_absolute_axes().unwrap_or_default();
+    let has_pressure = axes.contains(AbsoluteAxisCode::ABS_PRESSURE);
+    let has_tilt =
+        axes.contains(AbsoluteAxisCode::ABS_TILT_X) && axes.contains(AbsoluteAxisCode::ABS_TILT_Y);
+    matches_pen(device.name(), has_pressure, has_tilt)
 }
 
-/// The reference stylus over USB, or its uhid/Bluetooth node where `input_id` reports zero
-/// vendor and product. Both expose pressure and the two tilt axes and carry `Pen` in the name.
-fn matches_pen(
-    bus: BusType,
-    vendor: u16,
-    product: u16,
-    name: Option<&str>,
-    has_axes: bool,
-) -> bool {
-    let named_pen = name.is_some_and(|name| name.contains("Pen"));
-    if !named_pen || !has_axes {
+/// Accepts any Linux stylus node exposing absolute pressure, over USB, Bluetooth or another
+/// transport. A node named `Pen` only needs pressure; an unnamed or differently named pen node
+/// also needs both tilt axes, which separates it from a touchscreen. Vendor and product IDs are
+/// deliberately not required: Bluetooth/uhid nodes report zero and third-party tablets differ.
+fn matches_pen(name: Option<&str>, has_pressure: bool, has_tilt: bool) -> bool {
+    if !has_pressure {
         return false;
     }
-    (vendor == VENDOR && product == PRODUCT)
-        || (bus == BusType::BUS_BLUETOOTH && vendor == 0 && product == 0)
+    name.is_some_and(|name| name.contains("Pen")) || has_tilt
 }
 
 fn calibration(device: &RawDevice) -> io::Result<Calibration> {
@@ -160,16 +146,17 @@ fn calibration(device: &RawDevice) -> io::Result<Calibration> {
             _ => {}
         }
     }
-    let (Some(pressure), Some(tilt_x), Some(tilt_y)) = (pressure, tilt_x, tilt_y) else {
+    let Some(pressure) = pressure else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "pen device does not expose pressure and both tilt axes",
+            "pen device does not expose absolute pressure",
         ));
     };
     Ok(Calibration {
         pressure,
-        tilt_x,
-        tilt_y,
+        // Tilt is optional: a tablet without tilt axes keeps a neutral range.
+        tilt_x: tilt_x.unwrap_or(AxisRange::new(-1, 1)),
+        tilt_y: tilt_y.unwrap_or(AxisRange::new(-1, 1)),
     })
 }
 
@@ -182,56 +169,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn matches_the_reference_pen_over_usb() {
-        assert!(matches_pen(
-            BusType::BUS_USB,
-            VENDOR,
-            PRODUCT,
-            Some("Deco LW Pen"),
-            true,
-        ));
+    fn matches_a_named_pen_with_pressure_on_any_transport() {
+        assert!(matches_pen(Some("Deco LW Pen"), true, true));
+        assert!(matches_pen(Some("XP-Pen Deco LW Pen"), true, false));
+        assert!(matches_pen(Some("Deco LW Pen"), true, false));
     }
 
     #[test]
-    fn matches_the_reference_pen_over_bluetooth_without_ids() {
-        assert!(matches_pen(
-            BusType::BUS_BLUETOOTH,
-            0,
-            0,
-            Some("Deco LW Pen"),
-            true,
-        ));
+    fn matches_an_unnamed_tablet_pen_with_tilt() {
+        assert!(matches_pen(Some("XP-Pen Tablet"), true, true));
+        assert!(matches_pen(None, true, true));
     }
 
     #[test]
-    fn rejects_other_devices_and_pen_nodes_without_axes() {
-        assert!(!matches_pen(
-            BusType::BUS_BLUETOOTH,
-            0,
-            0,
-            Some("Deco LW Mouse"),
-            true,
-        ));
-        assert!(!matches_pen(
-            BusType::BUS_USB,
-            0,
-            0,
-            Some("Deco LW Pen"),
-            true,
-        ));
-        assert!(!matches_pen(
-            BusType::BUS_USB,
-            VENDOR,
-            PRODUCT,
-            Some("Deco LW Pen"),
-            false,
-        ));
-        assert!(!matches_pen(
-            BusType::BUS_USB,
-            0x1234,
-            0x5678,
-            Some("Deco LW Pen"),
-            true,
-        ));
+    fn rejects_devices_without_pressure_or_pen_shape() {
+        assert!(!matches_pen(Some("Deco LW Pen"), false, true));
+        assert!(!matches_pen(Some("Synaptics TouchScreen"), true, false));
+        assert!(!matches_pen(Some("Deco LW Mouse"), true, false));
     }
 }
