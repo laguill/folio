@@ -431,7 +431,12 @@ button:hover:not(:disabled) {
 }
 
 .app--bare {
+  grid-template-rows: minmax(0, 1fr);
   background: var(--folio-page, #f8fafc);
+}
+
+.app--bare .workspace {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .app--bare .bar,

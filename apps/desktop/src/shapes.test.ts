@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "./folio";
-import { recognizeShape } from "./shapes";
+import { recognizeArrowGroup, recognizeShape } from "./shapes";
 
 function gesture(coordinates: [number, number][]): Point[] {
   return coordinates.map(([x, y], index) => ({
@@ -63,6 +63,56 @@ describe("recognizeShape", () => {
     expect(recognizeShape(sampled([200, 150], 80, 79))?.kind).toBe("circle");
   });
 
+  it("recognises a wobbly square whose start retraces the left side", () => {
+    const result = recognizeShape(
+      gesture([
+        [160, 130],
+        [158, 174],
+        [154, 132],
+        [188, 120],
+        [216, 128],
+        [222, 180],
+        [184, 184],
+        [166, 172],
+      ]),
+    );
+
+    expect(result?.kind).toBe("square");
+  });
+
+  it("recognises a wobbly open rectangle", () => {
+    const result = recognizeShape(
+      gesture([
+        [40, 40],
+        [39, 90],
+        [42, 44],
+        [94, 39],
+        [152, 39],
+        [163, 38],
+        [164, 92],
+        [104, 96],
+        [82, 96],
+        [48, 88],
+      ]),
+    );
+
+    expect(result?.kind).toBe("rectangle");
+  });
+
+  it("keeps a small open letter-like loop as freehand", () => {
+    const result = recognizeShape(
+      gesture([
+        [10, 10],
+        [20, 8],
+        [24, 16],
+        [20, 24],
+        [12, 22],
+      ]),
+    );
+
+    expect(result).toBeNull();
+  });
+
   it("keeps the three vertices of a triangle", () => {
     const result = recognizeShape(
       gesture([
@@ -116,6 +166,83 @@ describe("recognizeShape", () => {
     expect(result?.kind).toBe("arrow");
     expect(result?.points[0]).toMatchObject({ x: 20, y: 30 });
     expect(result?.points[1]).toMatchObject({ x: 220, y: 30 });
+  });
+
+  it("assembles an arrow whose shaft and V head are separate strokes", () => {
+    const shaft = gesture([
+      [887, 315],
+      [910, 359],
+    ]);
+    const head = gesture([
+      [888, 355],
+      [904, 374],
+      [912, 375],
+      [925, 335],
+    ]);
+    const result = recognizeArrowGroup([shaft], head);
+
+    expect(result?.consumed).toBe(1);
+    expect(result?.points).toHaveLength(5);
+    expect(result?.points[0].x).toBeCloseTo(887);
+    expect(result?.points[0].y).toBeCloseTo(315);
+    expect(result?.points[1].y).toBeGreaterThan(359);
+  });
+
+  it("assembles an arrow when the head is drawn before the shaft", () => {
+    const head = gesture([
+      [138, 75],
+      [175, 100],
+      [140, 126],
+    ]);
+    const shaft = gesture([
+      [100, 100],
+      [160, 100],
+    ]);
+    const result = recognizeArrowGroup([head], shaft);
+
+    expect(result?.consumed).toBe(1);
+    expect(result?.points[0]).toMatchObject({ x: 100, y: 100 });
+    expect(result?.points[1].x).toBeCloseTo(175, 1);
+  });
+
+  it("assembles an outlined arrow from two parallel sides and a head", () => {
+    const result = recognizeArrowGroup(
+      [
+        gesture([
+          [217, 278],
+          [251, 221],
+        ]),
+        gesture([
+          [240, 277],
+          [262, 234],
+        ]),
+      ],
+      gesture([
+        [236, 217],
+        [291, 185],
+        [268, 239],
+        [236, 217],
+      ]),
+    );
+
+    expect(result?.consumed).toBe(2);
+    expect(result?.points[0].x).toBeCloseTo(228.5, 1);
+    expect(result?.points[0].y).toBeCloseTo(277.5, 1);
+    expect(result?.points[1].x).toBeGreaterThan(280);
+  });
+
+  it("does not merge a line with an unrelated scribble", () => {
+    const line = gesture([
+      [10, 10],
+      [110, 10],
+    ]);
+    const scribble = gesture([
+      [300, 300],
+      [350, 350],
+      [300, 360],
+      [350, 300],
+    ]);
+    expect(recognizeArrowGroup([line], scribble)).toBeNull();
   });
 
   it("leaves an open scribble as freehand ink", () => {
