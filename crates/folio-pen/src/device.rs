@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use evdev::raw_stream::RawDevice;
-use evdev::{AbsInfo, AbsoluteAxisCode};
+use evdev::{AbsInfo, AbsoluteAxisCode, BusType};
 
 use crate::{AxisRange, Calibration, Decoder, PRODUCT, PenSample, PenState, RawEvent, VENDOR};
 
@@ -97,7 +97,7 @@ fn open_pen() -> io::Result<(PathBuf, RawDevice, Calibration)> {
     let error = if denied {
         io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "the pen node is not readable; install packaging/udev/99-folio-pen.rules",
+            "no readable pen node; install packaging/udev/99-folio-pen.rules if the pen is connected",
         )
     } else {
         io::Error::new(
@@ -116,13 +116,35 @@ fn is_event_node(path: &Path) -> bool {
 
 fn is_pen(device: &RawDevice) -> bool {
     let id = device.input_id();
-    let named_pen = device.name().is_some_and(|name| name.contains("Pen"));
     let axes = device.supported_absolute_axes().is_some_and(|axes| {
         axes.contains(AbsoluteAxisCode::ABS_PRESSURE)
             && axes.contains(AbsoluteAxisCode::ABS_TILT_X)
             && axes.contains(AbsoluteAxisCode::ABS_TILT_Y)
     });
-    id.vendor() == VENDOR && id.product() == PRODUCT && named_pen && axes
+    matches_pen(
+        id.bus_type(),
+        id.vendor(),
+        id.product(),
+        device.name(),
+        axes,
+    )
+}
+
+/// The reference stylus over USB, or its uhid/Bluetooth node where `input_id` reports zero
+/// vendor and product. Both expose pressure and the two tilt axes and carry `Pen` in the name.
+fn matches_pen(
+    bus: BusType,
+    vendor: u16,
+    product: u16,
+    name: Option<&str>,
+    has_axes: bool,
+) -> bool {
+    let named_pen = name.is_some_and(|name| name.contains("Pen"));
+    if !named_pen || !has_axes {
+        return false;
+    }
+    (vendor == VENDOR && product == PRODUCT)
+        || (bus == BusType::BUS_BLUETOOTH && vendor == 0 && product == 0)
 }
 
 fn calibration(device: &RawDevice) -> io::Result<Calibration> {
@@ -153,4 +175,63 @@ fn calibration(device: &RawDevice) -> io::Result<Calibration> {
 
 fn range(info: AbsInfo) -> AxisRange {
     AxisRange::new(info.minimum(), info.maximum())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_the_reference_pen_over_usb() {
+        assert!(matches_pen(
+            BusType::BUS_USB,
+            VENDOR,
+            PRODUCT,
+            Some("Deco LW Pen"),
+            true,
+        ));
+    }
+
+    #[test]
+    fn matches_the_reference_pen_over_bluetooth_without_ids() {
+        assert!(matches_pen(
+            BusType::BUS_BLUETOOTH,
+            0,
+            0,
+            Some("Deco LW Pen"),
+            true,
+        ));
+    }
+
+    #[test]
+    fn rejects_other_devices_and_pen_nodes_without_axes() {
+        assert!(!matches_pen(
+            BusType::BUS_BLUETOOTH,
+            0,
+            0,
+            Some("Deco LW Mouse"),
+            true,
+        ));
+        assert!(!matches_pen(
+            BusType::BUS_USB,
+            0,
+            0,
+            Some("Deco LW Pen"),
+            true,
+        ));
+        assert!(!matches_pen(
+            BusType::BUS_USB,
+            VENDOR,
+            PRODUCT,
+            Some("Deco LW Pen"),
+            false,
+        ));
+        assert!(!matches_pen(
+            BusType::BUS_USB,
+            0x1234,
+            0x5678,
+            Some("Deco LW Pen"),
+            true,
+        ));
+    }
 }
