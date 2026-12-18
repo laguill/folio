@@ -36,6 +36,7 @@ if [ ! -f "$deb" ]; then
   echo "build-repo: deb not found: $deb" >&2
   exit 1
 fi
+deb="$(CDPATH= cd -- "$(dirname -- "$deb")" && pwd)/$(basename -- "$deb")"
 if [ ! -d "$gpg_homedir" ]; then
   echo "build-repo: gpg home not found: $gpg_homedir" >&2
   exit 1
