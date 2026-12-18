@@ -28,6 +28,8 @@ export type PenSample = {
   pressure: number;
   tilt_x: number;
   tilt_y: number;
+  /** True while either side button of the stylus is held down. */
+  stylus_button: boolean;
   time_us: number;
 };
 

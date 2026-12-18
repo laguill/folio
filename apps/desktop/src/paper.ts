@@ -1,4 +1,4 @@
-import type { Tool } from "./erase";
+import { type ErasePoint, eraseStrokes, type Tool } from "./erase";
 import {
   DEFAULT_INK,
   newPage,
@@ -16,7 +16,13 @@ import { type PageSize, pageDimensions } from "./page-size";
 import { DEFAULT_PAPER, type PaperStyle, paintPaper } from "./paper-theme";
 import { DEFAULT_PRESSURE_SETTINGS, mapPressure, type PressureSettings } from "./pressure";
 import { type Anchor, place } from "./resample";
-import { type DrawnShape, recognizeShape, type ShapeKind } from "./shapes";
+import {
+  type ArrowGroup,
+  type DrawnShape,
+  recognizeArrowGroup,
+  recognizeShape,
+  type ShapeKind,
+} from "./shapes";
 import { latencyLine, liveLine, strokeLine } from "./watch";
 
 const PEN_WIDTH = 1.5;
@@ -26,8 +32,19 @@ const PEN_FRESH_MS = 50;
 const TILT_DEGREES = 90;
 /** Upper bound on buffered evdev samples, so a stalled pointer cannot grow memory. */
 const MAX_PENDING = 64;
+/** Pointer button bits (right, middle, pen eraser) that temporarily switch to the eraser. */
+const ERASE_BUTTON_MASK = 2 | 4 | 32;
 /** Interval between two live watch lines, in milliseconds. */
 const WATCH_INTERVAL_MS = 250;
+
+function wantsEraser(event: PointerEvent): boolean {
+  return (
+    (event.buttons & ERASE_BUTTON_MASK) !== 0 ||
+    event.button === 1 ||
+    event.button === 2 ||
+    event.button === 5
+  );
+}
 /**
  * Imperative ink surface. Owns the canvas, the committed strokes and the stroke
  * in progress, so pointer samples never cross React state. React reads a
@@ -55,6 +72,10 @@ export class Paper {
   private folder: string | null = null;
   private tool: Tool = "pen";
   private erasing = false;
+  private eraseBase: PageState | null = null;
+  private erasePath: ErasePoint[] = [];
+  private eraseLast: ErasePoint | null = null;
+  private eraseWorking: Stroke[] = [];
   private ops: PageState = emptyPage();
   private paper: PaperStyle = DEFAULT_PAPER;
   private pageSize: PageSize = "infinite";
@@ -65,7 +86,7 @@ export class Paper {
     private readonly onShape?: (shape: DrawnShape | null) => void,
     private readonly onChange?: () => void,
   ) {
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
     if (!ctx) throw new Error("Canvas 2D is unavailable.");
     this.ctx = ctx;
     this.page = newPage(0, 0);
@@ -76,6 +97,7 @@ export class Paper {
     canvas.addEventListener("pointermove", this.move);
     canvas.addEventListener("pointerup", this.up);
     canvas.addEventListener("pointercancel", this.up);
+    canvas.addEventListener("contextmenu", this.contextmenu);
     void onPenSample((sample) => {
       this.pen = { sample, received: performance.now() };
       if (this.live && this.pending.length < MAX_PENDING) this.pending.push(sample);
@@ -100,6 +122,7 @@ export class Paper {
     this.canvas.removeEventListener("pointermove", this.move);
     this.canvas.removeEventListener("pointerup", this.up);
     this.canvas.removeEventListener("pointercancel", this.up);
+    this.canvas.removeEventListener("contextmenu", this.contextmenu);
   }
 
   toPage(): Page {
@@ -181,18 +204,55 @@ export class Paper {
     this.onChange?.();
   }
 
-  private eraseAt(x: number, y: number): void {
-    const next = applyGesture(this.ops, { kind: "erase", x, y });
-    if (next !== this.ops) this.commit(next);
+  private pointOf(event: PointerEvent): ErasePoint {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  private penButtonHeld(): boolean {
+    return (
+      this.pen !== null &&
+      performance.now() - this.pen.received < PEN_FRESH_MS &&
+      this.pen.sample.stylus_button === true
+    );
+  }
+
+  private beginErase(event: PointerEvent): void {
+    const point = this.pointOf(event);
+    this.erasing = true;
+    this.eraseBase = this.ops;
+    this.erasePath = [point];
+    this.eraseLast = point;
+    this.eraseWorking = this.ops.strokes;
+    this.applyEraseSegment([point]);
+  }
+
+  private addErasePoint(point: ErasePoint): void {
+    const previous = this.eraseLast;
+    if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 0.01) return;
+    this.erasePath.push(point);
+    this.eraseLast = point;
+    this.applyEraseSegment(previous ? [previous, point] : [point]);
+  }
+
+  private applyEraseSegment(segment: ErasePoint[]): void {
+    const next = eraseStrokes(this.eraseWorking, segment);
+    if (next === this.eraseWorking) return;
+    this.eraseWorking = next;
+    this.page.strokes = next;
+    this.draw();
+  }
+
+  private contextmenu = (event: Event) => {
+    event.preventDefault();
+  };
+
   private down = (event: PointerEvent) => {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const erase = this.tool === "eraser" || wantsEraser(event) || this.penButtonHeld();
+    if (event.pointerType === "mouse" && event.button !== 0 && !erase) return;
     this.canvas.setPointerCapture(event.pointerId);
-    if (this.tool === "eraser") {
-      this.erasing = true;
-      const rect = this.canvas.getBoundingClientRect();
-      this.eraseAt(event.clientX - rect.left, event.clientY - rect.top);
+    if (erase) {
+      this.beginErase(event);
       return;
     }
     this.pending = [];
@@ -213,7 +273,10 @@ export class Paper {
     if (this.erasing) {
       const rect = this.canvas.getBoundingClientRect();
       for (const sample of event.getCoalescedEvents?.() ?? [event]) {
-        this.eraseAt(sample.clientX - rect.left, sample.clientY - rect.top);
+        this.addErasePoint({
+          x: sample.clientX - rect.left,
+          y: sample.clientY - rect.top,
+        });
       }
       return;
     }
@@ -236,7 +299,22 @@ export class Paper {
 
   private up = (event: PointerEvent) => {
     if (this.erasing) {
+      if (event.type !== "pointercancel") this.addErasePoint(this.pointOf(event));
       this.erasing = false;
+      const base = this.eraseBase;
+      const path = this.erasePath;
+      this.eraseBase = null;
+      this.erasePath = [];
+      this.eraseLast = null;
+      this.eraseWorking = [];
+      if (base) {
+        const next = applyGesture(base, { kind: "erase", path });
+        if (next !== base) this.commit(next);
+        else {
+          this.page.strokes = base.strokes;
+          this.draw();
+        }
+      }
       if (this.canvas.hasPointerCapture(event.pointerId)) {
         this.canvas.releasePointerCapture(event.pointerId);
       }
@@ -245,7 +323,15 @@ export class Paper {
     if (!this.live) return;
     const points = this.live;
     let stroke: Stroke = { points, color: this.liveColor };
-    if (this.shapeMode) {
+    let grouped: ArrowGroup | null = null;
+    if (this.shapeMode && (this.shape === "auto" || this.shape === "arrow")) {
+      const previous = this.ops.strokes.slice(-2).map((item) => item.points);
+      grouped = recognizeArrowGroup(previous, points);
+    }
+    if (grouped) {
+      stroke = { points: grouped.points, color: this.liveColor };
+      this.onShape?.("arrow");
+    } else if (this.shapeMode) {
       const result = recognizeShape(points, this.shape);
       if (result) stroke = { points: result.points, color: this.liveColor };
       this.onShape?.(result?.kind ?? null);
@@ -253,7 +339,9 @@ export class Paper {
     this.live = null;
     this.anchor = null;
     this.pending = [];
-    this.ops = applyGesture(this.ops, { kind: "draw", stroke });
+    this.ops = grouped
+      ? applyGesture(this.ops, { kind: "compose", consume: grouped.consumed, stroke })
+      : applyGesture(this.ops, { kind: "draw", stroke });
     this.page.strokes = this.ops.strokes;
     this.onChange?.();
     if (this.canvas.hasPointerCapture(event.pointerId)) {
