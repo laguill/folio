@@ -48,8 +48,7 @@ body {
   overflow: hidden;
   border-top: 2px solid var(--folio-violet-500);
   border-bottom: 1px solid var(--folio-line);
-  background: rgba(12, 9, 18, 0.82);
-  backdrop-filter: blur(18px);
+  background: rgba(12, 9, 18, 0.96);
 }
 
 .beams {
@@ -204,7 +203,6 @@ button:hover:not(:disabled) {
   z-index: 0;
   inset: 0;
   border-radius: inherit;
-  filter: blur(2px);
 }
 
 .hover-border__back {
@@ -224,11 +222,10 @@ button:hover:not(:disabled) {
   gap: 0.6rem 1rem;
   margin: 0.75rem 1rem 0;
   padding: 0.55rem 0.8rem;
-  background: var(--folio-surface);
+  background: rgba(22, 17, 32, 0.96);
   border: 1px solid var(--folio-line);
   border-radius: 0.95rem;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(18px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
 }
 
 .tool-group {
@@ -336,10 +333,7 @@ button:hover:not(:disabled) {
   background: rgba(23, 17, 34, 0.96);
   border: 1px solid rgba(192, 132, 252, 0.38);
   border-radius: 1rem;
-  box-shadow:
-    0 24px 80px rgba(0, 0, 0, 0.55),
-    0 0 32px rgba(139, 92, 246, 0.14);
-  backdrop-filter: blur(22px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 .update-card__title {
@@ -462,7 +456,5 @@ button:hover:not(:disabled) {
 .paper {
   flex: none;
   border-radius: 2px;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    0 18px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }

@@ -32,6 +32,14 @@ import {
   type PaperStyle,
   type PaperTheme,
 } from "./paper-theme";
+import {
+  DEFAULT_PRESSURE_SETTINGS,
+  PRESSURE_CURVES,
+  PRESSURE_PROFILE_IDS,
+  type PressureCurve,
+  type PressureProfile,
+  type PressureSettings,
+} from "./pressure";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
 
@@ -88,6 +96,7 @@ export function App() {
   const [canUndo, setCanUndo] = useState(false);
   const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
   const [pageSize, setPageSizeState] = useState<PageSize>(readPageSize());
+  const [pressure, setPressure] = useState<PressureSettings>(readPressureSettings());
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -108,6 +117,7 @@ export function App() {
     );
     paper.setPaperStyle(readPaperStyle());
     paper.setPageSize(readPageSize());
+    paper.setPressureSettings(readPressureSettings());
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
@@ -337,6 +347,12 @@ export function App() {
     writePaperStyle(next);
   }
 
+  function choosePressure(next: PressureSettings) {
+    setPressure(next);
+    paperRef.current?.setPressureSettings(next);
+    writePressureSettings(next);
+  }
+
   useHotkeys(
     [
       { hotkey: "Mod+S", callback: () => void save() },
@@ -526,6 +542,37 @@ export function App() {
             />
           </fieldset>
         </div>
+        <div className="tool-group">
+          <span className="tool-label" id="pressure-label">
+            {t("pressure.label")}
+          </span>
+          <select
+            aria-labelledby="pressure-label"
+            value={pressure.profile}
+            onChange={(event) =>
+              choosePressure({ ...pressure, profile: event.target.value as PressureProfile })
+            }
+          >
+            {PRESSURE_PROFILE_IDS.map((profile) => (
+              <option key={profile} value={profile}>
+                {t(`pressure.${profile}`)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("pressure.curve")}
+            value={pressure.curve}
+            onChange={(event) =>
+              choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
+            }
+          >
+            {PRESSURE_CURVES.map((curve) => (
+              <option key={curve} value={curve}>
+                {t(`pressure.${curve}`)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="tool-group folders">
           <button
             type="button"
@@ -629,6 +676,33 @@ function readPageSize(): PageSize {
 function writePageSize(size: PageSize): void {
   try {
     localStorage.setItem(PAGE_SIZE_STORAGE, size);
+  } catch {
+    // A full or blocked store must not stop drawing.
+  }
+}
+
+const PRESSURE_STORAGE = "folio.pressure.settings";
+
+function readPressureSettings(): PressureSettings {
+  try {
+    const stored = localStorage.getItem(PRESSURE_STORAGE);
+    if (!stored) return DEFAULT_PRESSURE_SETTINGS;
+    const parsed = JSON.parse(stored) as Partial<PressureSettings>;
+    const profile = PRESSURE_PROFILE_IDS.includes(parsed.profile as PressureProfile)
+      ? (parsed.profile as PressureProfile)
+      : DEFAULT_PRESSURE_SETTINGS.profile;
+    const curve = PRESSURE_CURVES.includes(parsed.curve as PressureCurve)
+      ? (parsed.curve as PressureCurve)
+      : DEFAULT_PRESSURE_SETTINGS.curve;
+    return { profile, curve };
+  } catch {
+    return DEFAULT_PRESSURE_SETTINGS;
+  }
+}
+
+function writePressureSettings(settings: PressureSettings): void {
+  try {
+    localStorage.setItem(PRESSURE_STORAGE, JSON.stringify(settings));
   } catch {
     // A full or blocked store must not stop drawing.
   }

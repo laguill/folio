@@ -17,6 +17,17 @@ const en = {
     undo: "Undo",
     undoHint: "Undo the last gesture (Ctrl+Z)",
   },
+  pressure: {
+    label: "Pressure",
+    curve: "Pressure curve",
+    soft: "Soft",
+    balanced: "Balanced",
+    firm: "Firm",
+    linear: "Linear",
+    exponential: "Exponential",
+    logarithmic: "Logarithmic",
+    "s-curve": "S-curve",
+  },
   page: {
     label: "Page size",
     a4: "A4",

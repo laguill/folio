@@ -19,6 +19,17 @@ const fr: MessageCatalog = {
     undo: "Annuler",
     undoHint: "Annuler le dernier geste (Ctrl+Z)",
   },
+  pressure: {
+    label: "Pression",
+    curve: "Courbe de pression",
+    soft: "Souple",
+    balanced: "Équilibrée",
+    firm: "Ferme",
+    linear: "Linéaire",
+    exponential: "Exponentielle",
+    logarithmic: "Logarithmique",
+    "s-curve": "Courbe en S",
+  },
   page: {
     label: "Format de page",
     a4: "A4",
