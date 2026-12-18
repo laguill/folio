@@ -1,9 +1,8 @@
-import { motion, useReducedMotion } from "motion/react";
 import { memo, useId } from "react";
 
-// Adapted from Aceternity UI's Background Beams component. The original paths
-// are intentionally kept as SVG data; only the styling hooks and deterministic
-// timing differ so the animation never touches the writing canvas.
+// Adapted from Aceternity UI's Background Beams component. The paths stay as
+// SVG data, rendered once: a permanent motion loop stole frames from the
+// writing canvas on the reference machine.
 const PATHS = [
   "M-380 -189C-380 -189 -312 216 152 343C616 470 684 875 684 875",
   "M-352 -221C-352 -221 -284 184 180 311C644 438 712 843 712 843",
@@ -22,9 +21,9 @@ const PATHS = [
 const STATIC_PATH = PATHS.join(" ");
 
 export const BackgroundBeams = memo(function BackgroundBeams() {
-  const reducedMotion = useReducedMotion();
   const id = useId().replace(/:/g, "");
   const baseId = `folio-beams-base-${id}`;
+  const beamId = `folio-beams-gradient-${id}`;
 
   return (
     <div className="beams" aria-hidden="true">
@@ -37,24 +36,15 @@ export const BackgroundBeams = memo(function BackgroundBeams() {
       >
         <title>Decorative background beams</title>
         <path d={STATIC_PATH} stroke={`url(#${baseId})`} strokeWidth="0.6" />
-        {!reducedMotion &&
-          PATHS.map((path, index) => (
-            <motion.path
-              key={path}
-              d={path}
-              stroke={`url(#folio-beams-gradient-${id}-${index})`}
-              strokeOpacity="0.55"
-              strokeWidth="0.7"
-              initial={{ pathLength: 0, opacity: 0 }}
-              animate={{ pathLength: 1, opacity: [0, 0.8, 0] }}
-              transition={{
-                duration: 10 + (index % 6),
-                delay: (index % 5) * 0.7,
-                ease: "easeInOut",
-                repeat: Number.POSITIVE_INFINITY,
-              }}
-            />
-          ))}
+        {PATHS.map((path) => (
+          <path
+            key={path}
+            d={path}
+            stroke={`url(#${beamId})`}
+            strokeOpacity="0.35"
+            strokeWidth="0.7"
+          />
+        ))}
         <defs>
           <radialGradient
             id={baseId}
@@ -68,21 +58,12 @@ export const BackgroundBeams = memo(function BackgroundBeams() {
             <stop offset="0.45" stopColor="#8b5cf6" stopOpacity="0.08" />
             <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
           </radialGradient>
-          {PATHS.map((path, index) => (
-            <linearGradient
-              id={`folio-beams-gradient-${id}-${index}`}
-              key={path}
-              x1="0%"
-              y1="0%"
-              x2="100%"
-              y2="100%"
-            >
-              <stop stopColor="#67e8f9" stopOpacity="0" />
-              <stop stopColor="#67e8f9" />
-              <stop offset="0.45" stopColor="#a78bfa" />
-              <stop offset="1" stopColor="#f0abfc" stopOpacity="0" />
-            </linearGradient>
-          ))}
+          <linearGradient id={beamId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop stopColor="#67e8f9" stopOpacity="0" />
+            <stop stopColor="#67e8f9" />
+            <stop offset="0.45" stopColor="#a78bfa" />
+            <stop offset="1" stopColor="#f0abfc" stopOpacity="0" />
+          </linearGradient>
         </defs>
       </svg>
     </div>
