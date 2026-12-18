@@ -57,9 +57,13 @@ const SHAPES: ShapeKind[] = [
   "auto",
   "rectangle",
   "square",
+  "diamond",
+  "parallelogram",
+  "hexagon",
   "ellipse",
   "circle",
   "triangle",
+  "star",
   "line",
   "arrow",
 ];

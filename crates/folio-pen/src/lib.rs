@@ -18,6 +18,7 @@ pub const VENDOR: u16 = 0x28bd;
 pub const PRODUCT: u16 = 0x0935;
 
 const EV_SYN: u16 = 0x00;
+const EV_KEY: u16 = 0x01;
 const EV_ABS: u16 = 0x03;
 const SYN_REPORT: u16 = 0x00;
 const ABS_X: u16 = 0x00;
@@ -25,6 +26,10 @@ const ABS_Y: u16 = 0x01;
 const ABS_PRESSURE: u16 = 0x18;
 const ABS_TILT_X: u16 = 0x1a;
 const ABS_TILT_Y: u16 = 0x1b;
+const BTN_STYLUS: u16 = 0x14b;
+const BTN_STYLUS2: u16 = 0x14c;
+const STYLUS_BUTTON: u8 = 0b01;
+const STYLUS_BUTTON2: u8 = 0b10;
 
 /// One decoded stylus sample. Tilt is normalized by the device range, not in degrees, and the
 /// position stays in raw device units.
@@ -40,6 +45,8 @@ pub struct PenSample {
     pub tilt_x: f32,
     /// Tilt along Y in `[-1, 1]`, zero at the neutral position.
     pub tilt_y: f32,
+    /// True while either side button of the stylus is held down.
+    pub stylus_button: bool,
     /// Kernel timestamp, microseconds since the Unix epoch.
     pub time_us: u64,
 }
@@ -104,6 +111,7 @@ pub struct Decoder {
     pressure: i32,
     tilt_x: i32,
     tilt_y: i32,
+    buttons: u8,
     time_us: u64,
     changed: bool,
 }
@@ -118,6 +126,7 @@ impl Decoder {
             pressure: 0,
             tilt_x: 0,
             tilt_y: 0,
+            buttons: 0,
             time_us: 0,
             changed: false,
         }
@@ -138,6 +147,21 @@ impl Decoder {
                 self.changed = true;
                 None
             }
+            (EV_KEY, BTN_STYLUS | BTN_STYLUS2) => {
+                let bit = if event.code == BTN_STYLUS {
+                    STYLUS_BUTTON
+                } else {
+                    STYLUS_BUTTON2
+                };
+                if event.value == 0 {
+                    self.buttons &= !bit;
+                } else {
+                    self.buttons |= bit;
+                }
+                self.time_us = event.time_us;
+                self.changed = true;
+                None
+            }
             (EV_SYN, SYN_REPORT) if self.changed => {
                 self.changed = false;
                 Some(PenSample {
@@ -146,6 +170,7 @@ impl Decoder {
                     pressure: self.calibration.pressure.unit(self.pressure),
                     tilt_x: self.calibration.tilt_x.signed(self.tilt_x),
                     tilt_y: self.calibration.tilt_y.signed(self.tilt_y),
+                    stylus_button: self.buttons != 0,
                     time_us: self.time_us,
                 })
             }
@@ -271,6 +296,54 @@ mod tests {
             .expect("movement alone is a sample");
         assert_eq!((moved.x, moved.y), (1240, 5678));
         assert_eq!(moved.time_us, 6);
+    }
+
+    #[test]
+    fn decoder_reports_side_buttons_and_clears_them_on_release() {
+        let mut decoder = Decoder::new(calibration());
+        let pressed = RawEvent {
+            kind: EV_KEY,
+            code: BTN_STYLUS,
+            value: 1,
+            time_us: 11,
+        };
+        decoder.apply(pressed);
+        let sample = decoder
+            .apply(report(11))
+            .expect("button press emits a sample");
+        assert!(sample.stylus_button);
+
+        let second = RawEvent {
+            kind: EV_KEY,
+            code: BTN_STYLUS2,
+            value: 1,
+            time_us: 12,
+        };
+        decoder.apply(second);
+        let both = decoder
+            .apply(report(12))
+            .expect("second button emits a sample");
+        assert!(both.stylus_button);
+
+        let release = RawEvent {
+            kind: EV_KEY,
+            code: BTN_STYLUS,
+            value: 0,
+            time_us: 13,
+        };
+        decoder.apply(release);
+        let one = decoder.apply(report(13)).expect("release emits a sample");
+        assert!(one.stylus_button);
+
+        let release_second = RawEvent {
+            kind: EV_KEY,
+            code: BTN_STYLUS2,
+            value: 0,
+            time_us: 14,
+        };
+        decoder.apply(release_second);
+        let released = decoder.apply(report(14)).expect("release emits a sample");
+        assert!(!released.stylus_button);
     }
 
     #[test]
