@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories=Office;
+Comment=Handwriting notebook, local first
+Exec=folio-app
+StartupWMClass=folio-app
+Icon=com.laguill.folio
+Name=Folio
+Terminal=false
+Type=Application

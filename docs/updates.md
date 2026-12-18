@@ -8,8 +8,9 @@ card. Nothing is installed until the user selects `Install and restart`.
 
 - Windows: the signed NSIS installer is downloaded, verified and installed with a passive progress
   window. The installer exits Folio to replace it, then Folio starts again.
-- Linux: the AppImage updates in place. A DEB installation does not become self-updating; install the
-  AppImage to use the updater.
+- Linux: the AppImage updates in place. DEB, RPM and Flatpak installations do not become
+  self-updating; install the AppImage to use the updater, or update through the package manager or
+  `flatpak update`.
 - Offline or a failed feed: writing continues. The automatic check is silent, and the manual check
   reports the error in the status line.
 

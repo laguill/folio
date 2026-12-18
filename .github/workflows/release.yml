@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            bundles: deb,appimage
+            bundles: deb,rpm,appimage
           - os: windows-latest
             bundles: nsis,msi
     runs-on: ${{ matrix.os }}
