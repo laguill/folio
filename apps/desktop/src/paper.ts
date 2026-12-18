@@ -14,6 +14,7 @@ import {
 import { applyGesture, emptyPage, type PageState } from "./page-ops";
 import { type PageSize, pageDimensions } from "./page-size";
 import { DEFAULT_PAPER, type PaperStyle, paintPaper } from "./paper-theme";
+import { DEFAULT_PRESSURE_SETTINGS, mapPressure, type PressureSettings } from "./pressure";
 import { type Anchor, place } from "./resample";
 import { type DrawnShape, recognizeShape, type ShapeKind } from "./shapes";
 import { latencyLine, liveLine, strokeLine } from "./watch";
@@ -57,6 +58,7 @@ export class Paper {
   private ops: PageState = emptyPage();
   private paper: PaperStyle = DEFAULT_PAPER;
   private pageSize: PageSize = "infinite";
+  private pressure: PressureSettings = DEFAULT_PRESSURE_SETTINGS;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -135,6 +137,11 @@ export class Paper {
   setPageSize(size: PageSize): void {
     this.pageSize = size;
     this.fit();
+  }
+
+  /** Applies the activation threshold and response curve to new pen samples. */
+  setPressureSettings(settings: PressureSettings): void {
+    this.pressure = settings;
   }
 
   setShapeMode(enabled: boolean): void {
@@ -291,7 +298,11 @@ export class Paper {
       y: event.clientY - rect.top,
       // WebKitGTK reports the reference stylus as a mouse, so the pointer type cannot gate the
       // evdev values. A fresh sample wins; a mouse without a tablet keeps the neutral width.
-      pressure: fresh ? fresh.pressure : event.pointerType === "pen" ? event.pressure : 0.5,
+      pressure: fresh
+        ? mapPressure(fresh.pressure, this.pressure)
+        : event.pointerType === "pen"
+          ? mapPressure(event.pressure, this.pressure)
+          : 0.5,
       tilt_x: fresh ? fresh.tilt_x * TILT_DEGREES : (event.tiltX ?? 0),
       tilt_y: fresh ? fresh.tilt_y * TILT_DEGREES : (event.tiltY ?? 0),
       time_us: Math.round(event.timeStamp * 1000),
@@ -322,7 +333,7 @@ export class Paper {
       const intermediate: Point = {
         x: placed.x,
         y: placed.y,
-        pressure: sample.pressure,
+        pressure: mapPressure(sample.pressure, this.pressure),
         tilt_x: sample.tilt_x * TILT_DEGREES,
         tilt_y: sample.tilt_y * TILT_DEGREES,
         time_us: previous.time_us + Math.round((span * (index + 1)) / (pending.length + 1)),
