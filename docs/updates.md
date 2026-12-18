@@ -59,8 +59,14 @@ the GitHub web UI.
 
 ## Publishing a version
 
-1. Set `version` in `apps/desktop/src-tauri/tauri.conf.json` and keep `apps/desktop/package.json` and
-   `apps/desktop/src-tauri/Cargo.toml` on the same version.
+1. Run the version script with the new `X.Y.Z` version. It updates `tauri.conf.json`,
+   `package.json`, `Cargo.toml` and the `folio-app` entry in `Cargo.lock`, refuses if the four
+   files disagree, and prints the matching tag:
+
+   ```bash
+   scripts/bump-version.sh 0.2.0
+   ```
+
 2. Commit the change and tag it with the same version prefixed by `v`:
 
    ```bash
