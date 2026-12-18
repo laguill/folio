@@ -72,6 +72,54 @@ jobs:
 
             Update artifacts are signed and verified by Folio. Windows and Linux installers are not
             Authenticode-signed, so the system can still warn on first install.
+      - name: Flatpak runtime
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+          sudo flatpak remote-add --system --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install --system -y --noninteractive flathub org.gnome.Platform//51 org.gnome.Sdk//51
+      - name: Import Flatpak signing key
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          install -d -m 700 "$RUNNER_TEMP/gnupg"
+          printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --homedir "$RUNNER_TEMP/gnupg" --batch --import
+      - name: Build Flatpak repository and bundle
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          FLATPAK_GPG_KEY_ID: ${{ secrets.FLATPAK_GPG_KEY_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          deb=$(find apps/desktop/src-tauri/target/release/bundle/deb -name "Folio_${version}_amd64.deb" -print -quit)
+          test -f "$deb"
+          pages="$RUNNER_TEMP/flatpak-pages"
+          rm -rf "$pages" "$RUNNER_TEMP/previous-pages"
+          mkdir -p "$pages/repo"
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" gh-pages >/dev/null 2>&1; then
+            git clone --depth=1 --branch gh-pages "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/previous-pages"
+            if [ -d "$RUNNER_TEMP/previous-pages/repo" ]; then
+              cp -a "$RUNNER_TEMP/previous-pages/repo/." "$pages/repo/"
+            fi
+          fi
+          sh packaging/flatpak/build-repo.sh --deb "$deb" --version "$version" \
+            --repo "$pages/repo" --gpg-key "$FLATPAK_GPG_KEY_ID" \
+            --gpg-homedir "$RUNNER_TEMP/gnupg" \
+            --bundle "dist/Folio_${version}_x86_64.flatpak"
+          cp packaging/flatpak/folio.flatpakrepo "$pages/folio.flatpakrepo"
+          touch "$pages/.nojekyll"
+          rm -rf dist/flatpak-pages
+          cp -a "$pages" dist/flatpak-pages
+          gh release upload "$GITHUB_REF_NAME" "dist/Folio_${version}_x86_64.flatpak" --clobber
+      - name: Upload Flatpak repository artifact
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flatpak-pages
+          path: dist/flatpak-pages
 
   # The two platform jobs run in parallel; the release stays a draft until both have uploaded, because
   # the repository publishes immutable releases and a published one accepts no new asset. The updater
@@ -82,6 +130,26 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          ref: gh-pages
+          path: pages-repo
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: flatpak-pages
+          path: pages-artifact
+      - name: Publish Flatpak repository
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          rsync -a --delete --exclude .git pages-artifact/ pages-repo/
+          cd pages-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "chore(flatpak): publish repository for ${GITHUB_REF_NAME}"
+          git push
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

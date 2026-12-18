@@ -8,9 +8,10 @@ card. Nothing is installed until the user selects `Install and restart`.
 
 - Windows: the signed NSIS installer is downloaded, verified and installed with a passive progress
   window. The installer exits Folio to replace it, then Folio starts again.
-- Linux: the AppImage updates in place. DEB, RPM and Flatpak installations do not become
-  self-updating; install the AppImage to use the updater, or update through the package manager or
-  `flatpak update`.
+- Linux: the AppImage updates in place. DEB and RPM installations update through their package
+  manager. Flatpak installations update through the signed Folio Flatpak repository at
+  `https://laguill.github.io/folio/` with `flatpak update`; the app runs inside the Flatpak
+  sandbox and leaves replacing its installation to Flatpak, as recommended.
 - Offline or a failed feed: writing continues. The automatic check is silent, and the manual check
   reports the error in the status line.
 
@@ -44,6 +45,15 @@ Add these repository secrets under **Settings > Secrets and variables > Actions*
 |---|---|
 | `TAURI_SIGNING_PRIVATE_KEY` | Full contents of `folio-updater.key` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The password used to generate the key |
+| `FLATPAK_GPG_PRIVATE_KEY` | ASCII-armored private key that signs the Flatpak OSTree repository |
+| `FLATPAK_GPG_KEY_ID` | Fingerprint of that key |
+
+The public Flatpak key is committed at `packaging/flatpak/folio-repo.gpg`; the `.flatpakrepo` file
+contains the same key so clients verify every commit. The Flatpak build happens in the Linux release
+job after the `.deb`, uploads `Folio_<version>_x86_64.flatpak` to the draft release, and the publish
+job pushes the signed OSTree repository to the `gh-pages` branch, served by GitHub Pages. Back up the
+Flatpak private key offline like the Tauri key; if it is lost, generate a replacement and publish a
+new `.flatpakrepo` and public key.
 
 With GitHub CLI and a token that has the `secrets` permission:
 
@@ -76,19 +86,27 @@ the GitHub web UI.
    ```
 
 3. The release workflow refuses a tag that differs from the Tauri version. It builds both platforms,
-   signs the updater artifacts, uploads them and generates `latest.json`.
-4. The publish job marks the release as the latest stable release. The app reads:
+   signs the updater artifacts, uploads them and generates `latest.json`. On Linux it also builds
+   the Flatpak from the new `.deb`, exports it into the signed `gh-pages` Flatpak repository and
+   uploads the bundle to the draft release.
+4. The publish job pushes the repository and marks the release as the latest stable release. The
+   app reads:
 
    `https://github.com/laguill/folio/releases/latest/download/latest.json`
 
+   and Flatpak clients read `https://laguill.github.io/folio/repo/`.
+
 The workflow keeps the release as a draft while both platform jobs upload. A draft is not visible to
-the updater, and a published release is not used until both uploads finish.
+the updater, and a published release is not used until both uploads finish. Flatpak users update with
+`flatpak update --user com.laguill.folio`; the published repository is also visible to desktop
+software stores.
 
 ## Verification
 
 - Before a release: `grep` the updater config and run the Rust and frontend gates.
 - After a release: open the release and confirm it contains `latest.json`, the Windows NSIS
-  installer and its `.sig`, and the AppImage and its `.sig`.
+  installer and its `.sig`, the AppImage and its `.sig`, and `Folio_<version>_x86_64.flatpak`.
+  Confirm `https://laguill.github.io/folio/repo/summary` is reachable and signed.
 - Download `latest.json` and verify that `version` matches the tag and that `platforms` contains
   `windows-x86_64` and `linux-x86_64`.
 - On an installed previous version, use `Updates` and confirm the new version appears. Do not test

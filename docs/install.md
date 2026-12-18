@@ -39,7 +39,25 @@ installations update through their package manager or `flatpak update`.
 
 ### Flatpak, per-user, no root
 
-Requirements: `flatpak`, the Flathub remote, and the GNOME 51 runtime and SDK:
+The release workflow builds the Flatpak from the `.deb` it just produced, signs the repository, and
+publishes it at `https://laguill.github.io/folio/`. Add the repository once, then install or update
+through Flatpak:
+
+```bash
+flatpak remote-add --user --if-not-exists folio \
+  https://laguill.github.io/folio/folio.flatpakrepo
+flatpak install --user -y folio com.laguill.folio
+flatpak update --user com.laguill.folio
+```
+
+Launch it with:
+
+```bash
+flatpak run com.laguill.folio
+```
+
+For local packaging, requirements are `flatpak`, the Flathub remote, and the GNOME 51 runtime and
+SDK:
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
@@ -48,17 +66,11 @@ packaging/flatpak/build.sh
 ```
 
 The script downloads the published `.deb` for the version in
-`apps/desktop/src-tauri/tauri.conf.json`, verifies the v0.3.0 checksum, wraps the binary in a Flatpak on
-`org.gnome.Platform//51`, and installs `com.laguill.folio` for the current user. Launch it with:
-
-```bash
-flatpak run com.laguill.folio
-```
-
-The bundle is also written to `dist/Folio_<version>_x86_64.flatpak`. Use `--no-install` to build it
-without installing. The Flatpak needs home filesystem access for the user's own `.folio` files and
-device access for the evdev pen; the udev rule for the stylus is still installed separately, see
-`docs/pen-input.md`.
+`apps/desktop/src-tauri/tauri.conf.json`, wraps the binary in a Flatpak on `org.gnome.Platform//51`,
+and installs `com.laguill.folio` for the current user. The bundle is also written to
+`dist/Folio_<version>_x86_64.flatpak`. Use `--no-install` to build it without installing. The Flatpak
+needs home filesystem access for the user's own `.folio` files and device access for the evdev pen;
+the udev rule for the stylus is still installed separately, see `docs/pen-input.md`.
 
 ## Building packages locally
 
