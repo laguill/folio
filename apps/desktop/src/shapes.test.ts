@@ -168,6 +168,88 @@ describe("recognizeShape", () => {
     expect(result?.points[1]).toMatchObject({ x: 220, y: 30 });
   });
 
+  it("builds each diagram symbol from explicit selection", () => {
+    const source = gesture([
+      [60, 60],
+      [240, 60],
+      [240, 180],
+      [60, 180],
+      [60, 60],
+    ]);
+    const expected: Partial<Record<string, number>> = {
+      diamond: 5,
+      parallelogram: 5,
+      hexagon: 7,
+      star: 11,
+    };
+    for (const [kind, count] of Object.entries(expected)) {
+      const result = recognizeShape(
+        source,
+        kind as "diamond" | "parallelogram" | "hexagon" | "star",
+      );
+      expect(result?.kind).toBe(kind);
+      expect(result?.points).toHaveLength(count as number);
+      const xs = result?.points.map((point) => point.x) ?? [];
+      const ys = result?.points.map((point) => point.y) ?? [];
+      expect(Math.min(...xs)).toBeCloseTo(60);
+      expect(Math.max(...xs)).toBeCloseTo(240);
+      expect(Math.min(...ys)).toBeCloseTo(60);
+      expect(Math.max(...ys)).toBeCloseTo(180);
+    }
+  });
+
+  it("recognises a sketched diamond", () => {
+    const result = recognizeShape(
+      gesture([
+        [150, 60],
+        [238, 148],
+        [152, 240],
+        [60, 150],
+        [150, 60],
+      ]),
+    );
+    expect(result?.kind).toBe("diamond");
+  });
+
+  it("recognises a parallelogram instead of a rectangle", () => {
+    const result = recognizeShape(
+      gesture([
+        [80, 80],
+        [250, 81],
+        [220, 180],
+        [50, 180],
+        [80, 80],
+      ]),
+    );
+    expect(result?.kind).toBe("parallelogram");
+  });
+
+  it("recognises a hexagon instead of an ellipse", () => {
+    const result = recognizeShape(
+      gesture([
+        [110, 60],
+        [190, 62],
+        [240, 150],
+        [190, 238],
+        [110, 240],
+        [60, 150],
+        [110, 60],
+      ]),
+    );
+    expect(result?.kind).toBe("hexagon");
+  });
+
+  it("recognises a closed five-branch star", () => {
+    const coordinates: [number, number][] = [];
+    for (let index = 0; index <= 10; index += 1) {
+      const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+      const radius = index % 2 === 0 ? 100 : 42;
+      coordinates.push([150 + Math.cos(angle) * radius, 150 + Math.sin(angle) * radius]);
+    }
+    const result = recognizeShape(gesture(coordinates));
+    expect(result?.kind).toBe("star");
+  });
+
   it("assembles an arrow whose shaft and V head are separate strokes", () => {
     const shaft = gesture([
       [887, 315],
