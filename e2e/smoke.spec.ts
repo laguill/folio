@@ -21,6 +21,22 @@ test("the drawing tools load and shape mode is optional", async ({ page }) => {
   await expect(shape).toBeEnabled();
 });
 
+test("paper-only mode hides the bars and fills the viewport with the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Page size" }).selectOption("infinite");
+
+  await page.getByRole("button", { name: "Paper only" }).click();
+  await expect(page.getByRole("toolbar", { name: "Drawing tools" })).toBeHidden();
+
+  const box = await page.getByLabel("Ink page").boundingBox();
+  expect(box?.width).toBeGreaterThan(1190);
+  expect(box?.height).toBeGreaterThan(790);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
+});
+
 test("the language switch is immediate and survives a reload", async ({ page }) => {
   await page.goto("/");
 
