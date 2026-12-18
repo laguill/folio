@@ -13,4 +13,6 @@
 # matches on ID_INPUT_TABLET and the device name, never on vendor and product.
 #
 # Install with `sudo packaging/udev/install.sh`, which fills @OWNER@ with your account.
-SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TABLET}=="1", ATTRS{name}=="Deco LW Pen", OWNER="@OWNER@", MODE="0600"
+# Match any stylus-capable tablet node, not just one exact product name: Flatpak's user namespace
+# cannot read root-owned /dev/input nodes, so the node must belong to the desktop account.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TABLET}=="1", ATTRS{name}=="*Pen*", OWNER="@OWNER@", MODE="0600"

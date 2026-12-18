@@ -12,11 +12,6 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
-/// XP-Pen Deco LW, the reference stylus.
-pub const VENDOR: u16 = 0x28bd;
-/// XP-Pen Deco LW, the reference stylus.
-pub const PRODUCT: u16 = 0x0935;
-
 const EV_SYN: u16 = 0x00;
 const EV_KEY: u16 = 0x01;
 const EV_ABS: u16 = 0x03;
