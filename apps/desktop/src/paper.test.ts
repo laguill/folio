@@ -28,16 +28,31 @@ function fakeContext(): CanvasRenderingContext2D {
   } as unknown as CanvasRenderingContext2D;
 }
 
-function pointer(type: string, x: number, y: number, timeStamp: number): MouseEvent {
+type PointerOptions = {
+  button?: number;
+  buttons?: number;
+  pointerType?: string;
+};
+
+function pointer(
+  type: string,
+  x: number,
+  y: number,
+  timeStamp: number,
+  options: PointerOptions = {},
+): MouseEvent {
+  const button = options.button ?? 0;
+  const buttons = options.buttons ?? (type === "pointerup" ? 0 : 1);
   const event = new MouseEvent(type, {
     bubbles: true,
-    button: 0,
+    button,
+    buttons,
     clientX: x,
     clientY: y,
   });
   Object.defineProperties(event, {
     pointerId: { value: 1 },
-    pointerType: { value: "pen" },
+    pointerType: { value: options.pointerType ?? "pen" },
     pressure: { value: 0.5 },
     tiltX: { value: 0 },
     tiltY: { value: 0 },
@@ -144,6 +159,99 @@ describe("Paper tools", () => {
     const xs = stroke.points.map((point) => point.x);
     const ys = stroke.points.map((point) => point.y);
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(Math.max(...ys) - Math.min(...ys));
+    paper.destroy();
+  });
+
+  it("assembles a two-stroke arrow in shape mode and undoes it in one step", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    paper.setShapeMode(true);
+
+    draw(canvas, [
+      [100, 100],
+      [160, 100],
+    ]);
+    draw(canvas, [
+      [138, 75],
+      [175, 100],
+      [140, 126],
+    ]);
+
+    const arrow = paper.toPage().strokes;
+    expect(arrow).toHaveLength(1);
+    expect(arrow[0].points).toHaveLength(5);
+    expect(arrow[0].points[0]).toMatchObject({ x: 100, y: 100 });
+    expect(arrow[0].points[1].x).toBeCloseTo(175, 1);
+
+    expect(paper.undo()).toBe(true);
+    expect(paper.toPage().strokes).toHaveLength(1);
+    expect(paper.toPage().strokes[0].points).toHaveLength(2);
+    paper.destroy();
+  });
+
+  it("erases only the part under the eraser and undoes the drag as one gesture", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    draw(canvas, [
+      [10, 100],
+      [90, 100],
+      [170, 100],
+      [250, 100],
+    ]);
+    paper.setTool("eraser");
+
+    canvas.dispatchEvent(pointer("pointerdown", 120, 70, 1000));
+    canvas.dispatchEvent(pointer("pointermove", 120, 100, 1010));
+    canvas.dispatchEvent(pointer("pointermove", 120, 130, 1020));
+    canvas.dispatchEvent(pointer("pointerup", 120, 130, 1030, { buttons: 0 }));
+
+    expect(paper.toPage().strokes).toHaveLength(2);
+    expect(paper.canUndo()).toBe(true);
+    expect(paper.undo()).toBe(true);
+    expect(paper.toPage().strokes).toHaveLength(1);
+    expect(paper.toPage().strokes[0].points).toHaveLength(4);
+    paper.destroy();
+  });
+
+  it("erases temporarily while a stylus button is held and keeps the pen tool", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    draw(canvas, [
+      [10, 100],
+      [90, 100],
+      [170, 100],
+      [250, 100],
+    ]);
+
+    canvas.dispatchEvent(
+      pointer("pointerdown", 120, 70, 1000, {
+        button: 2,
+        buttons: 2,
+        pointerType: "mouse",
+      }),
+    );
+    canvas.dispatchEvent(
+      pointer("pointermove", 120, 130, 1010, {
+        button: 2,
+        buttons: 2,
+        pointerType: "mouse",
+      }),
+    );
+    canvas.dispatchEvent(
+      pointer("pointerup", 120, 130, 1020, {
+        button: 2,
+        buttons: 0,
+        pointerType: "mouse",
+      }),
+    );
+
+    expect(paper.toPage().strokes).toHaveLength(2);
+
+    draw(canvas, [
+      [300, 300],
+      [320, 320],
+    ]);
+    expect(paper.toPage().strokes).toHaveLength(3);
     paper.destroy();
   });
 });

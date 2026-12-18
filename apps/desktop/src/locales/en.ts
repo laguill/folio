@@ -12,7 +12,8 @@ const en = {
     pen: "Pen",
     penHint: "Write (P)",
     eraser: "Eraser",
-    eraserHint: "Remove a whole stroke under the tip (E)",
+    eraserHint:
+      "Erase part of a stroke under the tip (E); hold a stylus button to erase while writing",
     undo: "Undo",
     undoHint: "Undo the last gesture (Ctrl+Z)",
   },

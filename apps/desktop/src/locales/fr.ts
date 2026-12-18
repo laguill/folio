@@ -14,7 +14,8 @@ const fr: MessageCatalog = {
     pen: "Stylo",
     penHint: "Écrire (P)",
     eraser: "Gomme",
-    eraserHint: "Effacer un trait entier sous la pointe (E)",
+    eraserHint:
+      "Gommer une partie d’un trait sous la pointe (E) ; maintenir un bouton du stylet pour gommer en écrivant",
     undo: "Annuler",
     undoHint: "Annuler le dernier geste (Ctrl+Z)",
   },
