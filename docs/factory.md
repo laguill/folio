@@ -37,6 +37,13 @@ GitHub issue
   the canvas changes (ADR 0003)
 - Linux and Windows before merge
 
+## Security
+
+`docs/best-practices.md` defines the CI and agent rules adapted from the TanStack Source post:
+pinned actions, read-only default permissions, no secrets in pull request workflows, untrusted
+repository text treated as data, and people approving every merge. `scripts/check-workflows.sh`
+enforces the workflow rules in CI.
+
 ## Cost
 
 - GitHub Actions is free for public repositories.

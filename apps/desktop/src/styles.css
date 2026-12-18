@@ -149,6 +149,11 @@ select:disabled {
   cursor: not-allowed;
 }
 
+.palette button {
+  min-width: 6.5rem;
+  justify-content: flex-start;
+}
+
 button:focus-visible,
 select:focus-visible,
 input:focus-visible {
@@ -420,11 +425,6 @@ button:hover:not(:disabled) {
   background: rgba(17, 19, 28, 0.7);
 }
 
-.palette button {
-  min-width: 6.5rem;
-  justify-content: flex-start;
-}
-
 .palette button[aria-pressed="true"] {
   border-color: rgba(139, 92, 246, 0.7);
   background: rgba(139, 92, 246, 0.18);
@@ -442,16 +442,16 @@ button:hover:not(:disabled) {
   display: none;
 }
 
-.app--bare .paper-shell {
-  padding: 0;
-}
-
 /* Page sizes: a centred sheet on a desk for A4 and A5, the shell filling itself for infinite. */
 .paper-shell {
   display: flex;
   justify-content: center;
   align-items: flex-start;
   overflow: auto;
+}
+
+.app--bare .paper-shell {
+  padding: 0;
 }
 
 .paper {
