@@ -59,19 +59,20 @@ the GitHub web UI.
 
 ## Publishing a version
 
-1. Run the version script with the new `X.Y.Z` version. It updates `tauri.conf.json`,
+1. Choose the new version and run the version script. It updates `tauri.conf.json`,
    `package.json`, `Cargo.toml` and the `folio-app` entry in `Cargo.lock`, refuses if the four
    files disagree, and prints the matching tag:
 
    ```bash
-   scripts/bump-version.sh 0.2.0
+   VERSION=0.4.0
+   scripts/bump-version.sh "$VERSION"
    ```
 
-2. Commit the change and tag it with the same version prefixed by `v`:
+2. Commit the change and tag it with the same value prefixed by `v`:
 
    ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag "v$VERSION"
+   git push origin "v$VERSION"
    ```
 
 3. The release workflow refuses a tag that differs from the Tauri version. It builds both platforms,

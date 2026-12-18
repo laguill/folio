@@ -8,7 +8,7 @@ if [ "$#" -ne 1 ]; then
   exit 2
 fi
 version="$1"
-if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
   echo "bump-version: invalid version: $version" >&2
   exit 2
 fi
@@ -21,6 +21,10 @@ lock="$root/apps/desktop/src-tauri/Cargo.lock"
 for file in "$conf" "$pkg" "$cargo" "$lock"; do
   if [ ! -f "$file" ]; then
     echo "bump-version: missing file: $file" >&2
+    exit 1
+  fi
+  if [ ! -w "$file" ]; then
+    echo "bump-version: file is not writable: $file" >&2
     exit 1
   fi
 done
@@ -72,8 +76,23 @@ if [ "$new_conf" != "$version" ] || [ "$new_pkg" != "$version" ] ||
   exit 1
 fi
 
-cp "$tmp/tauri.conf.json" "$conf"
-cp "$tmp/package.json" "$pkg"
-cp "$tmp/Cargo.toml" "$cargo"
-cp "$tmp/Cargo.lock" "$lock"
+mkdir -p "$tmp/backup"
+cp "$conf" "$tmp/backup/tauri.conf.json"
+cp "$pkg" "$tmp/backup/package.json"
+cp "$cargo" "$tmp/backup/Cargo.toml"
+cp "$lock" "$tmp/backup/Cargo.lock"
+restore() {
+  cp "$tmp/backup/tauri.conf.json" "$conf" || true
+  cp "$tmp/backup/package.json" "$pkg" || true
+  cp "$tmp/backup/Cargo.toml" "$cargo" || true
+  cp "$tmp/backup/Cargo.lock" "$lock" || true
+}
+if ! cp "$tmp/tauri.conf.json" "$conf" ||
+  ! cp "$tmp/package.json" "$pkg" ||
+  ! cp "$tmp/Cargo.toml" "$cargo" ||
+  ! cp "$tmp/Cargo.lock" "$lock"; then
+  restore
+  echo "bump-version: write failed, original files restored" >&2
+  exit 1
+fi
 printf 'bump-version: %s -> %s\ntag: v%s\n' "$current_conf" "$version" "$version"
