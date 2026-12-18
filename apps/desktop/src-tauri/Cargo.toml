@@ -1,6 +1,6 @@
 [package]
 name = "folio-app"
-version = "0.3.0"
+version = "0.3.1"
 description = "Folio desktop shell: one ink page saved in the versioned gzip envelope."
 edition = "2024"
 license = "Apache-2.0"
