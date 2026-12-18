@@ -167,7 +167,8 @@ export function App() {
 
   function undo() {
     const paper = paperRef.current;
-    if (!paper || !paper.undo()) return;
+    if (!paper) return;
+    if (!paper.undo()) return;
     setDirty(true);
     setCanUndo(paper.canUndo());
     setStatus({ kind: "key", key: "status.undo" });
