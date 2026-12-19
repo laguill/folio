@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "./folio";
 import { Paper } from "./paper";
+import { clearEraseHolds, setEraseHold } from "./tablet-buttons";
 
 class ResizeObserverMock {
   observe() {}
@@ -99,6 +100,7 @@ describe("Paper tools", () => {
   });
 
   afterEach(() => {
+    clearEraseHolds();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -253,5 +255,25 @@ describe("Paper tools", () => {
     ]);
     expect(paper.toPage().strokes).toHaveLength(3);
     paper.destroy();
+  });
+
+  it("erases temporarily while an eraseHold tablet button is down", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    draw(canvas, [
+      [10, 100],
+      [90, 100],
+      [170, 100],
+      [250, 100],
+    ]);
+
+    setEraseHold(0x14b, true);
+    draw(canvas, [
+      [120, 70],
+      [120, 130],
+    ]);
+    setEraseHold(0x14b, false);
+
+    expect(paper.toPage().strokes).toHaveLength(2);
   });
 });

@@ -85,4 +85,7 @@ Firm 0.16) and the curve (Linear, Exponential, Logarithmic, S-curve); the defaul
 Exponential and the choice is kept in local storage. Mouse input keeps the neutral 0.5 pressure so
 its stroke width stays unchanged. Existing points keep the pressure already stored in the page.
 
+The pen node also emits press and release edges for `BTN_STYLUS` and `BTN_STYLUS2`; the separate
+tablet pad node and the express keys are covered in `docs/tablet-buttons.md`.
+
 On Windows the reader does not run; WebView2 delivers pressure and tilt through pointer events.

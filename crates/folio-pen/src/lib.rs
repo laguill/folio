@@ -21,6 +21,8 @@ const ABS_Y: u16 = 0x01;
 const ABS_PRESSURE: u16 = 0x18;
 const ABS_TILT_X: u16 = 0x1a;
 const ABS_TILT_Y: u16 = 0x1b;
+pub(crate) const BTN_0: u16 = 0x100;
+pub(crate) const BTN_9: u16 = 0x109;
 const BTN_STYLUS: u16 = 0x14b;
 const BTN_STYLUS2: u16 = 0x14c;
 const STYLUS_BUTTON: u8 = 0b01;
@@ -53,6 +55,38 @@ pub struct RawEvent {
     pub code: u16,
     pub value: i32,
     pub time_us: u64,
+}
+
+/// One physical tablet button edge. The evdev code is stable across transports and reboots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct TabletButton {
+    /// Linux evdev code, for example `BTN_0` = 256 or `BTN_STYLUS` = 331.
+    pub code: u16,
+    /// True on press, false on release. Auto-repeat events emit nothing.
+    pub pressed: bool,
+    /// Kernel timestamp, microseconds since the Unix epoch.
+    pub time_us: u64,
+}
+
+pub(crate) fn is_tablet_button(code: u16) -> bool {
+    (BTN_0..=BTN_9).contains(&code) || matches!(code, BTN_STYLUS | BTN_STYLUS2)
+}
+
+/// Decodes a raw key event into a tablet button press or release, ignoring repeats and other keys.
+pub(crate) fn decode_button(event: RawEvent) -> Option<TabletButton> {
+    if event.kind != EV_KEY || !is_tablet_button(event.code) {
+        return None;
+    }
+    let pressed = match event.value {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    Some(TabletButton {
+        code: event.code,
+        pressed,
+        time_us: event.time_us,
+    })
 }
 
 /// One axis range, as reported by the device `absinfo`.
@@ -190,28 +224,42 @@ impl PenState {
     }
 }
 
-/// Starts the reader on a named thread and returns the shared last sample.
+/// Starts the pen and tablet-button readers on named threads and returns the shared last sample.
 ///
-/// The sink runs on the reader thread. A missing, unreadable or disconnected device is logged
+/// The sinks run on the reader threads. A missing, unreadable or disconnected device is logged
 /// once and retried every two seconds, so the app keeps drawing with pointer values and a
-/// hot-plugged pen is picked up.
-pub fn start(on_sample: impl Fn(PenSample) + Send + 'static) -> PenState {
+/// hot-plugged pen or pad is picked up. The pad reader runs separately so a missing pad never
+/// stops pen samples.
+pub fn start(
+    on_sample: impl Fn(PenSample) + Send + 'static,
+    on_button: impl Fn(TabletButton) + Send + Sync + 'static,
+) -> PenState {
     let state = PenState::default();
 
     #[cfg(target_os = "linux")]
     {
+        let on_button: Arc<dyn Fn(TabletButton) + Send + Sync> = Arc::new(on_button);
+        let pen_buttons = Arc::clone(&on_button);
         let shared = state.clone();
-        let spawned = std::thread::Builder::new()
+        let pen = std::thread::Builder::new()
             .name("folio-pen".to_owned())
-            .spawn(move || device::run(shared, on_sample));
-        if let Err(error) = spawned {
+            .spawn(move || {
+                device::run_pen(shared, on_sample, move |button| (*pen_buttons)(button))
+            });
+        if let Err(error) = pen {
             eprintln!("folio-pen: cannot start the reader: {error}");
+        }
+        let pad = std::thread::Builder::new()
+            .name("folio-pen-buttons".to_owned())
+            .spawn(move || device::run_buttons(move |button| (*on_button)(button)));
+        if let Err(error) = pad {
+            eprintln!("folio-pen: cannot start the button reader: {error}");
         }
     }
 
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = on_sample;
+        let _ = (on_sample, on_button);
         eprintln!("folio-pen: evdev is Linux only; pointer values stay in use");
     }
 
@@ -339,6 +387,85 @@ mod tests {
         decoder.apply(release_second);
         let released = decoder.apply(report(14)).expect("release emits a sample");
         assert!(!released.stylus_button);
+    }
+
+    #[test]
+    fn decodes_tablet_and_stylus_button_edges_and_ignores_repeats() {
+        let press = RawEvent {
+            kind: EV_KEY,
+            code: BTN_0,
+            value: 1,
+            time_us: 40,
+        };
+        assert_eq!(
+            decode_button(press),
+            Some(TabletButton {
+                code: BTN_0,
+                pressed: true,
+                time_us: 40,
+            })
+        );
+        let release = RawEvent {
+            kind: EV_KEY,
+            code: BTN_0,
+            value: 0,
+            time_us: 41,
+        };
+        assert_eq!(
+            decode_button(release),
+            Some(TabletButton {
+                code: BTN_0,
+                pressed: false,
+                time_us: 41,
+            })
+        );
+        let repeat = RawEvent {
+            kind: EV_KEY,
+            code: BTN_0,
+            value: 2,
+            time_us: 42,
+        };
+        assert_eq!(decode_button(repeat), None);
+    }
+
+    #[test]
+    fn decodes_the_two_stylus_buttons_distinctly() {
+        let first = RawEvent {
+            kind: EV_KEY,
+            code: BTN_STYLUS,
+            value: 1,
+            time_us: 5,
+        };
+        let second = RawEvent {
+            kind: EV_KEY,
+            code: BTN_STYLUS2,
+            value: 1,
+            time_us: 6,
+        };
+        assert_eq!(decode_button(first).map(|button| button.code), Some(331));
+        assert_eq!(decode_button(second).map(|button| button.code), Some(332));
+    }
+
+    #[test]
+    fn ignores_non_button_events() {
+        assert_eq!(
+            decode_button(RawEvent {
+                kind: EV_ABS,
+                code: ABS_X,
+                value: 1,
+                time_us: 1,
+            }),
+            None
+        );
+        assert_eq!(
+            decode_button(RawEvent {
+                kind: EV_KEY,
+                code: ABS_X,
+                value: 1,
+                time_us: 1,
+            }),
+            None
+        );
     }
 
     #[test]

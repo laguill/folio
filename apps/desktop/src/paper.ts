@@ -23,6 +23,7 @@ import {
   recognizeShape,
   type ShapeKind,
 } from "./shapes";
+import { isEraseHeld } from "./tablet-buttons";
 import { latencyLine, liveLine, strokeLine } from "./watch";
 
 const PEN_WIDTH = 1.5;
@@ -209,14 +210,6 @@ export class Paper {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
-  private penButtonHeld(): boolean {
-    return (
-      this.pen !== null &&
-      performance.now() - this.pen.received < PEN_FRESH_MS &&
-      this.pen.sample.stylus_button === true
-    );
-  }
-
   private beginErase(event: PointerEvent): void {
     const point = this.pointOf(event);
     this.erasing = true;
@@ -248,7 +241,7 @@ export class Paper {
   };
 
   private down = (event: PointerEvent) => {
-    const erase = this.tool === "eraser" || wantsEraser(event) || this.penButtonHeld();
+    const erase = this.tool === "eraser" || wantsEraser(event) || isEraseHeld();
     if (event.pointerType === "mouse" && event.button !== 0 && !erase) return;
     this.canvas.setPointerCapture(event.pointerId);
     if (erase) {

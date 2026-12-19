@@ -33,6 +33,14 @@ export type PenSample = {
   time_us: number;
 };
 
+/** One physical tablet button edge, read from evdev by the desktop shell. */
+export type TabletButton = {
+  /** Linux evdev code, for example 256 for `BTN_0` or 331 for `BTN_STYLUS`. */
+  code: number;
+  pressed: boolean;
+  time_us: number;
+};
+
 /** One page, matching `folio_core::Page`. */
 export type Page = {
   format: string;
@@ -72,10 +80,7 @@ export type AvailableUpdate = {
 };
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
-type Listen = (
-  event: string,
-  handler: (event: { payload: PenSample }) => void,
-) => Promise<() => void>;
+type Listen = <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
 type Emit = (event: string, payload?: unknown) => Promise<void>;
 type OpenDialog = (options: {
   directory?: boolean;
@@ -200,7 +205,14 @@ export async function pickFolder(title: string): Promise<string | null> {
 export async function onPenSample(handler: (sample: PenSample) => void): Promise<() => void> {
   const listen = tauri?.event?.listen;
   if (!listen) return () => {};
-  return listen("pen-sample", (event) => handler(event.payload));
+  return listen<PenSample>("pen-sample", (event) => handler(event.payload));
+}
+
+/** Subscribes to tablet and stylus button edges emitted on Linux. */
+export async function onTabletButton(handler: (button: TabletButton) => void): Promise<() => void> {
+  const listen = tauri?.event?.listen;
+  if (!listen) return () => {};
+  return listen<TabletButton>("tablet-button", (event) => handler(event.payload));
 }
 
 /**

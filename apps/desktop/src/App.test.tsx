@@ -98,6 +98,24 @@ describe("App", () => {
     expect(localStorage.getItem("folio.locale")).toBe("fr");
   });
 
+  it("lists tablet buttons, saves assignments and resets to defaults", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Tablet buttons" }));
+
+    const key1 = screen.getByRole("combobox", { name: "Tablet key 1" });
+    expect(key1).toHaveValue("undo");
+    fireEvent.change(key1, { target: { value: "eraser" } });
+    expect(key1).toHaveValue("eraser");
+    expect(JSON.parse(localStorage.getItem("folio.tablet.buttons") ?? "{}")).toMatchObject({
+      "0x100": "eraser",
+    });
+    expect(screen.getByRole("combobox", { name: "Stylus button 1" })).toHaveValue("eraseHold");
+    expect(screen.getByRole("combobox", { name: "Tablet key 8" })).toHaveValue("annotate");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(key1).toHaveValue("undo");
+  });
+
   it("restores the saved locale on the next launch", async () => {
     localStorage.setItem("folio.locale", "fr");
     render(<App />);

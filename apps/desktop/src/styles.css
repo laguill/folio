@@ -458,3 +458,95 @@ button:hover:not(:disabled) {
   border-radius: 2px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
+
+/* Tablet buttons panel: a compact popover over the page, hidden with the rest of the chrome. */
+.tablet-panel {
+  position: fixed;
+  z-index: 30;
+  top: 7.5rem;
+  right: 1rem;
+  display: grid;
+  gap: 0.75rem;
+  width: min(27rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 10rem);
+  padding: 1rem;
+  overflow: auto;
+  background: rgba(23, 17, 34, 0.97);
+  border: 1px solid rgba(192, 132, 252, 0.38);
+  border-radius: 1rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.tablet-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tablet-panel__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.tablet-panel__hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  color: var(--folio-muted);
+}
+
+.tablet-panel__list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tablet-panel__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+}
+
+.tablet-panel__row[data-pressed="true"] {
+  border-color: rgba(192, 132, 252, 0.75);
+  background: rgba(139, 92, 246, 0.18);
+}
+
+.tablet-panel__name {
+  overflow: hidden;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tablet-panel__code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: var(--folio-muted);
+}
+
+.tablet-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tablet-panel__last {
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--folio-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app--bare .tablet-panel {
+  display: none;
+}

@@ -1,6 +1,7 @@
-# XP-Pen Deco LW stylus (vendor 28bd, product 0935).
+# XP-Pen Deco LW stylus and tablet pad (vendor 28bd, product 0935).
 #
-# WebKitGTK drops stylus pressure, so Folio reads this event node directly.
+# WebKitGTK drops stylus pressure, so Folio reads the pen event node directly, and the
+# eight express keys live on a separate Pad node that Folio also reads.
 #
 # Two details decide whether this rule does anything:
 #   - The file name must sort after 60-input-id.rules, which is what sets ID_INPUT_TABLET.
@@ -16,3 +17,6 @@
 # Match any stylus-capable tablet node, not just one exact product name: Flatpak's user namespace
 # cannot read root-owned /dev/input nodes, so the node must belong to the desktop account.
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TABLET}=="1", ATTRS{name}=="*Pen*", OWNER="@OWNER@", MODE="0600"
+# The pad node is not always tagged ID_INPUT_TABLET, but its name ends with " Pad" and it carries
+# the express keys (BTN_0..BTN_7).
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT}=="1", ATTRS{name}=="* Pad", OWNER="@OWNER@", MODE="0600"

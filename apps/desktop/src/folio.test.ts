@@ -43,4 +43,22 @@ describe("locale preferences", () => {
     await desktop.emitLocaleChanged("fr");
     expect(emit).toHaveBeenCalledWith("locale-changed", "fr");
   });
+
+  it("subscribes to tablet button events on desktop", async () => {
+    const listen = vi.fn().mockResolvedValue(() => {});
+    vi.stubGlobal("__TAURI__", {
+      core: { invoke: vi.fn() },
+      event: { listen },
+    });
+    vi.resetModules();
+
+    const desktop = await import("./folio");
+    const received: unknown[] = [];
+    await desktop.onTabletButton((button) => received.push(button));
+
+    expect(listen).toHaveBeenCalledWith("tablet-button", expect.any(Function));
+    const handler = listen.mock.calls[0]?.[1] as (event: { payload: unknown }) => void;
+    handler({ payload: { code: 256, pressed: true, time_us: 1 } });
+    expect(received).toEqual([{ code: 256, pressed: true, time_us: 1 }]);
+  });
 });

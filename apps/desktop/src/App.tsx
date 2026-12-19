@@ -14,6 +14,7 @@ import {
   isDesktop,
   loadPage,
   loadPreferences,
+  onTabletButton,
   pickFolder,
   saveDefaultFolder,
   saveLocale,
@@ -42,6 +43,20 @@ import {
 } from "./pressure";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
+import {
+  actionForButton,
+  clearEraseHold,
+  clearEraseHolds,
+  DEFAULT_TABLET_BINDINGS,
+  readTabletBindings,
+  setEraseHold,
+  TABLET_ACTIONS,
+  type TabletAction,
+  type TabletBindings,
+  tabletButtonCodes,
+  tabletButtonId,
+  writeTabletBindings,
+} from "./tablet-buttons";
 
 const COLORS = [
   { id: "ink", value: "#1b1725" },
@@ -97,6 +112,15 @@ export function App() {
   const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
   const [pageSize, setPageSizeState] = useState<PageSize>(readPageSize());
   const [pressure, setPressure] = useState<PressureSettings>(readPressureSettings());
+  const [tabletBindings, setTabletBindings] = useState<TabletBindings>(readTabletBindings);
+  const [tabletPanelOpen, setTabletPanelOpen] = useState(false);
+  const [tabletDetected, setTabletDetected] = useState<number[]>([]);
+  const [lastTabletButton, setLastTabletButton] = useState<number | null>(null);
+  const tabletBindingsRef = useRef(tabletBindings);
+  const tabletPanelOpenRef = useRef(tabletPanelOpen);
+  const runTabletActionRef = useRef<(action: TabletAction) => void>(() => {});
+  tabletBindingsRef.current = tabletBindings;
+  tabletPanelOpenRef.current = tabletPanelOpen;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -142,6 +166,33 @@ export function App() {
     return () => {
       paper.destroy();
       paperRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void onTabletButton((button) => {
+      setLastTabletButton(button.code);
+      setTabletDetected((codes) => (codes.includes(button.code) ? codes : [...codes, button.code]));
+      if (!button.pressed) clearEraseHold(button.code);
+      if (tabletPanelOpenRef.current) return;
+      const action = actionForButton(tabletBindingsRef.current, button.code);
+      if (action === "eraseHold") {
+        setEraseHold(button.code, button.pressed);
+        return;
+      }
+      if (button.pressed) runTabletActionRef.current(action);
+    })
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+      clearEraseHolds();
     };
   }, []);
 
@@ -351,6 +402,67 @@ export function App() {
     setPressure(next);
     paperRef.current?.setPressureSettings(next);
     writePressureSettings(next);
+  }
+
+  function toggleTabletPanel() {
+    if (!tabletPanelOpen) clearEraseHolds();
+    setTabletPanelOpen(!tabletPanelOpen);
+  }
+
+  function assignTabletButton(code: number, action: TabletAction) {
+    const next = { ...tabletBindings, [tabletButtonId(code)]: action };
+    setTabletBindings(next);
+    writeTabletBindings(next);
+    if (action !== "eraseHold") clearEraseHold(code);
+  }
+
+  function resetTabletButtons() {
+    const next = { ...DEFAULT_TABLET_BINDINGS };
+    setTabletBindings(next);
+    writeTabletBindings(next);
+    clearEraseHolds();
+  }
+
+  function runTabletAction(action: TabletAction) {
+    switch (action) {
+      case "undo":
+        undo();
+        break;
+      case "pen":
+        chooseTool("pen");
+        break;
+      case "eraser":
+        chooseTool("eraser");
+        break;
+      case "focus":
+        toggleBare();
+        break;
+      case "shapes":
+        toggleShapes();
+        break;
+      case "save":
+        void save();
+        break;
+      case "open":
+        void open();
+        break;
+      case "annotate":
+        void annotateScreen();
+        break;
+      default:
+        break;
+    }
+  }
+
+  runTabletActionRef.current = runTabletAction;
+
+  function tabletButtonLabel(code: number): string {
+    if (code === 0x14b) return t("tablet.buttons.stylus1");
+    if (code === 0x14c) return t("tablet.buttons.stylus2");
+    if (code >= 0x100 && code <= 0x107) {
+      return t("tablet.buttons.key", { number: code - 0x100 + 1 });
+    }
+    return t("tablet.buttons.unknown", { code: tabletButtonId(code) });
   }
 
   useHotkeys(
@@ -573,6 +685,16 @@ export function App() {
             ))}
           </select>
         </div>
+        <div className="tool-group">
+          <button
+            type="button"
+            aria-expanded={tabletPanelOpen}
+            onClick={toggleTabletPanel}
+            title={t("tablet.openHint")}
+          >
+            {t("tablet.open")}
+          </button>
+        </div>
         <div className="tool-group folders">
           <button
             type="button"
@@ -595,6 +717,57 @@ export function App() {
           </span>
         </div>
       </div>
+      {tabletPanelOpen && (
+        <section className="tablet-panel" aria-label={t("tablet.title")}>
+          <div className="tablet-panel__head">
+            <div>
+              <h2 className="tablet-panel__title">{t("tablet.title")}</h2>
+              <p className="tablet-panel__hint">{t("tablet.hint")}</p>
+            </div>
+            <button type="button" onClick={() => setTabletPanelOpen(false)}>
+              {t("tablet.close")}
+            </button>
+          </div>
+          <ul className="tablet-panel__list">
+            {tabletButtonCodes(tabletDetected).map((code) => {
+              const label = tabletButtonLabel(code);
+              return (
+                <li
+                  key={code}
+                  className="tablet-panel__row"
+                  data-pressed={lastTabletButton === code}
+                >
+                  <span className="tablet-panel__name">{label}</span>
+                  <span className="tablet-panel__code">{tabletButtonId(code)}</span>
+                  <select
+                    aria-label={label}
+                    value={actionForButton(tabletBindings, code)}
+                    onChange={(event) =>
+                      assignTabletButton(code, event.target.value as TabletAction)
+                    }
+                  >
+                    {TABLET_ACTIONS.map((action) => (
+                      <option key={action} value={action}>
+                        {t(`tablet.actions.${action}`)}
+                      </option>
+                    ))}
+                  </select>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="tablet-panel__foot">
+            <span className="tablet-panel__last">
+              {lastTabletButton === null
+                ? t("tablet.pressedHint")
+                : t("tablet.lastPressed", { button: tabletButtonLabel(lastTabletButton) })}
+            </span>
+            <button type="button" onClick={resetTabletButtons}>
+              {t("tablet.reset")}
+            </button>
+          </div>
+        </section>
+      )}
       {update && (
         <UpdateCard
           update={update}

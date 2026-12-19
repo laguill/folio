@@ -18,16 +18,23 @@ const ANNOTATION_FILE_NAME: &str = "session.json";
 const SHOW_HIDE_SHORTCUT: &str = "CommandOrControl+Shift+A";
 const MODE_SHORTCUT: &str = "CommandOrControl+Shift+D";
 
-/// Starts the evdev reader and forwards every completed sample to the canvas.
+/// Starts the evdev readers and forwards every pen sample and tablet button edge to the canvas.
 ///
-/// WebKitGTK drops the stylus pressure, so this is the only source of a varying width. A
-/// missing or unreadable device is handled inside `folio-pen`: one log line, pointer fallback.
+/// WebKitGTK drops the stylus pressure, so this is the only source of a varying width, and the
+/// express keys only exist on the Linux sequence of events. A missing or unreadable device is
+/// handled inside `folio-pen`: one log line, pointer fallback.
 #[cfg(target_os = "linux")]
 fn start_pen(app: &tauri::AppHandle) {
     let handle = app.clone();
-    folio_pen::start(move |sample| {
-        let _ = handle.emit("pen-sample", sample);
-    });
+    let buttons = app.clone();
+    folio_pen::start(
+        move |sample| {
+            let _ = handle.emit("pen-sample", sample);
+        },
+        move |button| {
+            let _ = buttons.emit("tablet-button", button);
+        },
+    );
 }
 
 /// Machine-local preferences. The page never carries its own destination.

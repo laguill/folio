@@ -22,3 +22,4 @@ udevadm trigger --action=change --subsystem-match=input
 echo "installed $target for $owner"
 echo "unplug and replug the tablet, or power-cycle its Bluetooth, then check:"
 echo "  ls -l /dev/input/by-path/ | grep -i pen"
+echo "  ls -l /dev/input/by-path/ | grep -i pad"
