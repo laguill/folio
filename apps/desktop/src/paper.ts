@@ -6,12 +6,13 @@ import {
   type Page,
   type PenSample,
   type Point,
+  type StickyNote,
   type Stroke,
   savePage,
   watch,
   watchEnabled,
 } from "./folio";
-import { applyGesture, emptyPage, type PageState } from "./page-ops";
+import { applyGesture, emptyPage, HISTORY_LIMIT, type PageState } from "./page-ops";
 import { type PageSize, pageDimensions } from "./page-size";
 import { DEFAULT_PAPER, type PaperStyle, paintPaper } from "./paper-theme";
 import { DEFAULT_PRESSURE_SETTINGS, mapPressure, type PressureSettings } from "./pressure";
@@ -62,7 +63,7 @@ export class Paper {
   private watching = false;
   private watchedAt = 0;
   private latencies: number[] = [];
-  private unpainted: Point[] = [];
+  private unpainted: number[] = [];
   private frame: number | null = null;
   private unlisten: (() => void) | null = null;
   private destroyed = false;
@@ -80,19 +81,27 @@ export class Paper {
   private ops: PageState = emptyPage();
   private paper: PaperStyle = DEFAULT_PAPER;
   private pageSize: PageSize = "infinite";
+  private zoom = 1;
+  private history: (StickyNote[] | null)[] = [];
+  private timeOffset = 0;
+  private shell: HTMLElement | null;
   private pressure: PressureSettings = DEFAULT_PRESSURE_SETTINGS;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private readonly onShape?: (shape: DrawnShape | null) => void,
     private readonly onChange?: () => void,
+    private readonly onZoom?: (zoom: number) => void,
+    private readonly onNotes?: (notes: StickyNote[]) => void,
   ) {
     const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
     if (!ctx) throw new Error("Canvas 2D is unavailable.");
     this.ctx = ctx;
     this.page = newPage(0, 0);
     this.observer = new ResizeObserver(() => this.fit());
-    this.observer.observe(canvas.parentElement ?? canvas);
+    this.shell = canvas.closest<HTMLElement>(".paper-shell") ?? canvas.parentElement;
+    this.observer.observe(this.shell ?? canvas);
+    this.shell?.addEventListener("wheel", this.wheel, { passive: false });
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.down);
     canvas.addEventListener("pointermove", this.move);
@@ -119,6 +128,7 @@ export class Paper {
     this.unlisten?.();
     this.unlisten = null;
     this.observer.disconnect();
+    this.shell?.removeEventListener("wheel", this.wheel);
     this.canvas.removeEventListener("pointerdown", this.down);
     this.canvas.removeEventListener("pointermove", this.move);
     this.canvas.removeEventListener("pointerup", this.up);
@@ -144,8 +154,53 @@ export class Paper {
         color: stroke.color || DEFAULT_INK,
       })),
     };
-    this.ops = emptyPage();
-    this.draw();
+    this.ops = { strokes: this.page.strokes, past: [] };
+    this.history = [];
+    this.timeOffset = 0;
+    this.onNotes?.(page.notes ?? []);
+    this.renderSheet();
+  }
+
+  updateNotes(notes: StickyNote[], checkpoint = true) {
+    if (checkpoint) this.remember(this.page.notes ?? []);
+    this.page = { ...this.page, format: "folio.page/3", version: 3, notes };
+    this.onNotes?.(notes);
+    this.onChange?.();
+  }
+
+  private remember(notes: StickyNote[] | null) {
+    this.history.push(notes);
+    if (this.history.length > HISTORY_LIMIT) this.history.shift();
+  }
+
+  private wheel = (event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    this.setZoom(
+      this.zoom * Math.exp(-event.deltaY * (event.deltaMode ? 0.06 : 0.002)),
+      event.clientX,
+      event.clientY,
+    );
+  };
+
+  setZoom(value: number, x?: number, y?: number) {
+    if (this.live || this.erasing) return;
+    const zoom = Math.max(0.25, Math.min(4, Math.round(value * 100) / 100));
+    if (zoom === this.zoom) return;
+    const shell = this.shell;
+    const before = this.canvas.getBoundingClientRect();
+    const view = shell?.getBoundingClientRect() ?? before;
+    const cx = x ?? view.left + view.width / 2;
+    const cy = y ?? view.top + view.height / 2;
+    const factor = zoom / this.zoom;
+    this.zoom = zoom;
+    this.renderSheet();
+    if (shell) {
+      const after = this.canvas.getBoundingClientRect();
+      shell.scrollLeft += after.left + (cx - before.left) * factor - cx;
+      shell.scrollTop += after.top + (cy - before.top) * factor - cy;
+    }
+    this.onZoom?.(zoom);
   }
 
   setColor(color: string): void {
@@ -186,6 +241,12 @@ export class Paper {
 
   /** Restores the strokes as they were before the last gesture, and says whether it did. */
   undo(): boolean {
+    const notes = this.history.pop();
+    if (notes) {
+      this.updateNotes(notes, false);
+      return true;
+    }
+    if (notes === undefined) return false;
     const next = applyGesture(this.ops, { kind: "undo" });
     if (next === this.ops) return false;
     this.commit(next);
@@ -193,7 +254,7 @@ export class Paper {
   }
 
   canUndo(): boolean {
-    return this.ops.past.length > 0;
+    return this.history.length > 0;
   }
 
   /** Adopts a new page state and repaints. */
@@ -207,7 +268,10 @@ export class Paper {
 
   private pointOf(event: PointerEvent): ErasePoint {
     const rect = this.canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return {
+      x: (event.clientX - rect.left) / this.zoom,
+      y: (event.clientY - rect.top) / this.zoom,
+    };
   }
 
   private beginErase(event: PointerEvent): void {
@@ -267,8 +331,8 @@ export class Paper {
       const rect = this.canvas.getBoundingClientRect();
       for (const sample of event.getCoalescedEvents?.() ?? [event]) {
         this.addErasePoint({
-          x: sample.clientX - rect.left,
-          y: sample.clientY - rect.top,
+          x: (sample.clientX - rect.left) / this.zoom,
+          y: (sample.clientY - rect.top) / this.zoom,
         });
       }
       return;
@@ -302,8 +366,10 @@ export class Paper {
       this.eraseWorking = [];
       if (base) {
         const next = applyGesture(base, { kind: "erase", path });
-        if (next !== base) this.commit(next);
-        else {
+        if (next !== base) {
+          this.remember(null);
+          this.commit(next);
+        } else {
           this.page.strokes = base.strokes;
           this.draw();
         }
@@ -315,6 +381,12 @@ export class Paper {
     }
     if (!this.live) return;
     const points = this.live;
+    // A reopened page can have a later clock than this WebView session.
+    const last = this.ops.strokes.at(-1)?.points.at(-1)?.time_us ?? 0;
+    this.timeOffset = Math.max(this.timeOffset, last - points[0].time_us);
+    if (this.timeOffset) {
+      for (const point of points) point.time_us += this.timeOffset;
+    }
     let stroke: Stroke = { points, color: this.liveColor };
     let grouped: ArrowGroup | null = null;
     if (this.shapeMode && (this.shape === "auto" || this.shape === "arrow")) {
@@ -336,6 +408,7 @@ export class Paper {
       ? applyGesture(this.ops, { kind: "compose", consume: grouped.consumed, stroke })
       : applyGesture(this.ops, { kind: "draw", stroke });
     this.page.strokes = this.ops.strokes;
+    this.remember(null);
     this.onChange?.();
     if (this.canvas.hasPointerCapture(event.pointerId)) {
       this.canvas.releasePointerCapture(event.pointerId);
@@ -357,7 +430,7 @@ export class Paper {
    */
   private mark(point: Point): void {
     if (!this.watching) return;
-    this.unpainted.push(point);
+    this.unpainted.push(point.time_us);
     this.frame ??= requestAnimationFrame(this.measure);
   }
 
@@ -365,18 +438,16 @@ export class Paper {
     this.frame = null;
     const points = this.unpainted;
     this.unpainted = [];
-    for (const point of points) {
-      this.latencies.push(Math.max(0, frameTime - point.time_us / 1000));
+    for (const time of points) {
+      this.latencies.push(Math.max(0, frameTime - time / 1000));
     }
   };
 
   private sample(event: PointerEvent): Point {
-    const rect = this.canvas.getBoundingClientRect();
     const fresh =
       this.pen && performance.now() - this.pen.received < PEN_FRESH_MS ? this.pen.sample : null;
     const point: Point = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
+      ...this.pointOf(event),
       // WebKitGTK reports the reference stylus as a mouse, so the pointer type cannot gate the
       // evdev values. A fresh sample wins; a mouse without a tablet keeps the neutral width.
       pressure: fresh
@@ -426,20 +497,33 @@ export class Paper {
   }
 
   private fit(): void {
-    const parent = this.canvas.parentElement;
+    const parent = this.shell;
     const viewport = {
-      width: parent?.clientWidth ?? this.canvas.clientWidth,
-      height: parent?.clientHeight ?? this.canvas.clientHeight,
+      width: parent?.offsetWidth ?? this.canvas.clientWidth,
+      height: parent?.offsetHeight ?? this.canvas.clientHeight,
     };
     const dimensions = pageDimensions(this.pageSize, viewport);
-    this.canvas.style.width = `${dimensions.width}px`;
-    this.canvas.style.height = `${dimensions.height}px`;
-    const ratio = window.devicePixelRatio || 1;
-    this.canvas.width = Math.max(1, Math.round(dimensions.width * ratio));
-    this.canvas.height = Math.max(1, Math.round(dimensions.height * ratio));
-    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (this.pageSize === "infinite" && (this.page.strokes.length || this.page.notes?.length)) {
+      dimensions.width = Math.max(dimensions.width, this.page.width);
+      dimensions.height = Math.max(dimensions.height, this.page.height);
+    }
     this.page.width = dimensions.width;
     this.page.height = dimensions.height;
+    this.renderSheet();
+  }
+
+  private renderSheet() {
+    const { width, height } = this.page;
+    this.canvas.style.width = `${width * this.zoom}px`;
+    this.canvas.style.height = `${height * this.zoom}px`;
+    const ratio = Math.min(
+      (window.devicePixelRatio || 1) * this.zoom,
+      Math.sqrt(16777216 / (width * height)),
+      8192 / Math.max(width, height),
+    );
+    this.canvas.width = Math.max(1, Math.round(width * ratio));
+    this.canvas.height = Math.max(1, Math.round(height * ratio));
+    this.ctx.setTransform(this.canvas.width / width, 0, 0, this.canvas.height / height, 0, 0);
     this.draw();
   }
 

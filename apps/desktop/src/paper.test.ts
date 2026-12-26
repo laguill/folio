@@ -105,6 +105,42 @@ describe("Paper tools", () => {
     vi.unstubAllGlobals();
   });
 
+  it("resumes a page at double zoom and undoes ink and notes in order", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    draw(canvas, [
+      [10, 10],
+      [30, 30],
+    ]);
+    const original = paper.toPage();
+    paper.setPage(original);
+    paper.setZoom(2);
+    expect(paper.toPage()).toEqual(original);
+    draw(canvas, [
+      [200, 200],
+      [240, 240],
+    ]);
+    const resumed = paper.toPage();
+    expect(resumed.strokes[0]).toEqual(original.strokes[0]);
+    expect(resumed.strokes[1].points[0]).toMatchObject({ x: 100, y: 100, time_us: 10000 });
+    paper.updateNotes([{ id: "a", text: "x²", x: 10, y: 15, color: "#fff1a8" }]);
+    expect(paper.toPage()).toMatchObject({ format: "folio.page/3", version: 3 });
+    paper.setTool("eraser");
+    draw(canvas, [
+      [200, 200],
+      [240, 240],
+    ]);
+    expect(paper.toPage().strokes).toEqual(original.strokes);
+    paper.undo();
+    expect(paper.toPage().strokes).toEqual(resumed.strokes);
+    paper.undo();
+    expect(paper.toPage().notes).toEqual([]);
+    paper.undo();
+    expect(paper.toPage().strokes).toEqual(original.strokes);
+    expect(paper.canUndo()).toBe(false);
+    paper.destroy();
+  });
+
   it("stores the selected colour on the stroke", () => {
     const canvas = canvasWithSize();
     const paper = new Paper(canvas);

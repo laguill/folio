@@ -41,6 +41,8 @@ export type TabletButton = {
   time_us: number;
 };
 
+export type StickyNote = { id: string; x: number; y: number; text: string; color: string };
+
 /** One page, matching `folio_core::Page`. */
 export type Page = {
   format: string;
@@ -48,6 +50,7 @@ export type Page = {
   width: number;
   height: number;
   strokes: Stroke[];
+  notes?: StickyNote[];
 };
 
 export type SavePreferences = {

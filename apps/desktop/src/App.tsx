@@ -1,6 +1,7 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { newNote, Sticky } from "./components/sticky";
 import { BackgroundBeams } from "./components/ui/background-beams";
 import { HoverBorderGradient } from "./components/ui/hover-border-gradient";
 import { UpdateCard } from "./components/update-card";
@@ -16,6 +17,7 @@ import {
   loadPreferences,
   onTabletButton,
   pickFolder,
+  type StickyNote,
   saveDefaultFolder,
   saveLocale,
   savePage,
@@ -108,12 +110,17 @@ export function App() {
   const [tool, setTool] = useState<Tool>("pen");
   const [bare, setBare] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const revision = useRef(0);
+  const [zoom, setZoom] = useState(1);
+  const [notes, setNotes] = useState<StickyNote[]>([]);
+  const [focusedNote, setFocusedNote] = useState<string | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
   const [pageSize, setPageSizeState] = useState<PageSize>(readPageSize());
   const [pressure, setPressure] = useState<PressureSettings>(readPressureSettings());
   const [tabletBindings, setTabletBindings] = useState<TabletBindings>(readTabletBindings);
   const [tabletPanelOpen, setTabletPanelOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [tabletDetected, setTabletDetected] = useState<number[]>([]);
   const [lastTabletButton, setLastTabletButton] = useState<number | null>(null);
   const tabletBindingsRef = useRef(tabletBindings);
@@ -135,9 +142,12 @@ export function App() {
         );
       },
       () => {
+        revision.current++;
         setDirty(true);
         setCanUndo(paperRef.current?.canUndo() ?? false);
       },
+      setZoom,
+      setNotes,
     );
     paper.setPaperStyle(readPaperStyle());
     paper.setPageSize(readPageSize());
@@ -216,13 +226,22 @@ export function App() {
   async function save() {
     if (!paperRef.current) return;
     try {
+      const saved = revision.current;
       const path = await savePage(paperRef.current.toPage(), folder);
+      if (revision.current !== saved) return;
       setDirty(false);
       setCanUndo(paperRef.current.canUndo());
       setStatus({ kind: "key", key: "status.saved", values: { path } });
     } catch (error) {
       setStatus(errorStatus(error));
     }
+  }
+
+  function addNote() {
+    if (!canvasRef.current) return;
+    const note = newNote(canvasRef.current, zoom, notes.length);
+    setFocusedNote(note.id);
+    paperRef.current?.updateNotes([...notes, note]);
   }
 
   function chooseTool(next: Tool) {
@@ -240,6 +259,8 @@ export function App() {
   }
 
   function toggleBare() {
+    setSettingsOpen(false);
+    setTabletPanelOpen(false);
     setBare((value) => !value);
   }
 
@@ -264,6 +285,8 @@ export function App() {
       writePageSize(size);
       paperRef.current.setPageSize(size);
       paperRef.current.setPage(page);
+      revision.current++;
+      setFocusedNote(null);
       setDirty(false);
       setCanUndo(false);
       setStatus({
@@ -283,12 +306,15 @@ export function App() {
 
   function toggleShapes() {
     const enabled = !shapeMode;
+    if (enabled) chooseTool("pen");
     setShapeMode(enabled);
     paperRef.current?.setShapeMode(enabled);
     setStatus({ kind: "key", key: enabled ? "status.shapeMode" : "status.freehand" });
   }
 
   function chooseShape(value: ShapeKind) {
+    if (!shapeMode) toggleShapes();
+    else chooseTool("pen");
     setShape(value);
     paperRef.current?.setShape(value);
   }
@@ -405,6 +431,7 @@ export function App() {
   }
 
   function toggleTabletPanel() {
+    setSettingsOpen(false);
     if (!tabletPanelOpen) clearEraseHolds();
     setTabletPanelOpen(!tabletPanelOpen);
   }
@@ -470,7 +497,14 @@ export function App() {
       { hotkey: "Mod+S", callback: () => void save() },
       { hotkey: "Mod+O", callback: () => void open() },
       { hotkey: "Mod+Z", callback: undo },
-      { hotkey: "Escape", callback: () => setBare(false) },
+      {
+        hotkey: "Escape",
+        callback: () => {
+          setBare(false);
+          setSettingsOpen(false);
+          setTabletPanelOpen(false);
+        },
+      },
       { hotkey: "F", callback: toggleBare },
       { hotkey: "P", callback: () => chooseTool("pen") },
       { hotkey: "E", callback: () => chooseTool("eraser") },
@@ -592,7 +626,6 @@ export function App() {
           <select
             aria-label={t("toolbar.shape")}
             value={shape}
-            disabled={!shapeMode}
             onChange={(event) => chooseShape(event.target.value as ShapeKind)}
           >
             {SHAPES.map((item) => (
@@ -654,68 +687,83 @@ export function App() {
             />
           </fieldset>
         </div>
-        <div className="tool-group">
-          <span className="tool-label" id="pressure-label">
-            {t("pressure.label")}
-          </span>
-          <select
-            aria-labelledby="pressure-label"
-            value={pressure.profile}
-            onChange={(event) =>
-              choosePressure({ ...pressure, profile: event.target.value as PressureProfile })
-            }
-          >
-            {PRESSURE_PROFILE_IDS.map((profile) => (
-              <option key={profile} value={profile}>
-                {t(`pressure.${profile}`)}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("pressure.curve")}
-            value={pressure.curve}
-            onChange={(event) =>
-              choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
-            }
-          >
-            {PRESSURE_CURVES.map((curve) => (
-              <option key={curve} value={curve}>
-                {t(`pressure.${curve}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="tool-group">
-          <button
-            type="button"
-            aria-expanded={tabletPanelOpen}
-            onClick={toggleTabletPanel}
-            title={t("tablet.openHint")}
-          >
-            {t("tablet.open")}
-          </button>
-        </div>
-        <div className="tool-group folders">
-          <button
-            type="button"
-            onClick={chooseSessionFolder}
-            disabled={!isDesktop}
-            title={t("toolbar.sessionFolderTitle")}
-          >
-            {t("toolbar.sessionFolder")}
-          </button>
-          <button
-            type="button"
-            onClick={chooseDefaultFolder}
-            disabled={!isDesktop}
-            title={t("toolbar.defaultFolderTitle")}
-          >
-            {t("toolbar.defaultFolder")}
-          </button>
-          <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
-            {folderLabel}
-          </span>
-        </div>
+        <button
+          type="button"
+          className="settings-toggle"
+          aria-expanded={settingsOpen}
+          onClick={() => {
+            setTabletPanelOpen(false);
+            setSettingsOpen(!settingsOpen);
+          }}
+        >
+          {t("palette.settings")}
+        </button>
+        {settingsOpen && (
+          <div className="settings-panel">
+            <div className="tool-group">
+              <span className="tool-label" id="pressure-label">
+                {t("pressure.label")}
+              </span>
+              <select
+                aria-labelledby="pressure-label"
+                value={pressure.profile}
+                onChange={(event) =>
+                  choosePressure({ ...pressure, profile: event.target.value as PressureProfile })
+                }
+              >
+                {PRESSURE_PROFILE_IDS.map((profile) => (
+                  <option key={profile} value={profile}>
+                    {t(`pressure.${profile}`)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={t("pressure.curve")}
+                value={pressure.curve}
+                onChange={(event) =>
+                  choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
+                }
+              >
+                {PRESSURE_CURVES.map((curve) => (
+                  <option key={curve} value={curve}>
+                    {t(`pressure.${curve}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="tool-group">
+              <button
+                type="button"
+                aria-expanded={tabletPanelOpen}
+                onClick={toggleTabletPanel}
+                title={t("tablet.openHint")}
+              >
+                {t("tablet.open")}
+              </button>
+            </div>
+            <div className="tool-group folders">
+              <button
+                type="button"
+                onClick={chooseSessionFolder}
+                disabled={!isDesktop}
+                title={t("toolbar.sessionFolderTitle")}
+              >
+                {t("toolbar.sessionFolder")}
+              </button>
+              <button
+                type="button"
+                onClick={chooseDefaultFolder}
+                disabled={!isDesktop}
+                title={t("toolbar.defaultFolderTitle")}
+              >
+                {t("toolbar.defaultFolder")}
+              </button>
+              <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
+                {folderLabel}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
       {tabletPanelOpen && (
         <section className="tablet-panel" aria-label={t("tablet.title")}>
@@ -777,7 +825,12 @@ export function App() {
           onDismiss={() => setUpdate(null)}
         />
       )}
-      <div className="workspace">
+      <div
+        className="workspace"
+        onPointerDownCapture={() => {
+          if (settingsOpen) setSettingsOpen(false);
+        }}
+      >
         <nav className="palette" aria-label={t("palette.label")}>
           <button
             type="button"
@@ -795,12 +848,61 @@ export function App() {
           >
             {t("palette.eraser")}
           </button>
+          <button type="button" className="add-note" onClick={addNote}>
+            {t("palette.note")}
+          </button>
           <button type="button" onClick={undo} disabled={!canUndo} title={t("palette.undoHint")}>
             {t("palette.undo")}
           </button>
+          <div className="zoom">
+            <button
+              type="button"
+              aria-label={t("palette.zoomOut")}
+              title={t("palette.zoomOut")}
+              disabled={zoom <= 0.25}
+              onClick={() => paperRef.current?.setZoom(zoom / 1.25)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              title={t("palette.reset")}
+              onClick={() => paperRef.current?.setZoom(1)}
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              aria-label={t("palette.zoomIn")}
+              title={t("palette.zoomIn")}
+              disabled={zoom >= 4}
+              onClick={() => paperRef.current?.setZoom(zoom * 1.25)}
+            >
+              +
+            </button>
+          </div>
         </nav>
         <div className="paper-shell">
-          <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+          <div className="sheet">
+            <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+            {notes.map((note) => (
+              <Sticky
+                key={note.id}
+                note={note}
+                zoom={zoom}
+                focus={focusedNote === note.id}
+                change={(next, checkpoint) =>
+                  paperRef.current?.updateNotes(
+                    notes.map((item) => (item.id === next.id ? next : item)),
+                    checkpoint,
+                  )
+                }
+                remove={() =>
+                  paperRef.current?.updateNotes(notes.filter((item) => item.id !== note.id))
+                }
+              />
+            ))}
+          </div>
         </div>
       </div>
       <p className="status" role="status">
