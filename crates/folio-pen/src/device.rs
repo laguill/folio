@@ -83,11 +83,19 @@ fn pump(
     on_button: &impl Fn(TabletButton),
 ) -> io::Result<()> {
     let mut decoder = Decoder::new(calibration);
+    let mut held = Vec::new();
     loop {
-        for event in device.fetch_events()? {
+        let events = match device.fetch_events() {
+            Ok(events) => events,
+            Err(error) => {
+                release_buttons(&mut held, on_button);
+                return Err(error);
+            }
+        };
+        for event in events {
             let raw = raw_event(&event);
             if let Some(button) = decode_button(raw) {
-                on_button(button);
+                deliver_button(button, &mut held, on_button);
             }
             if let Some(sample) = decoder.apply(raw) {
                 state.store(sample);
@@ -98,12 +106,42 @@ fn pump(
 }
 
 fn pump_buttons(device: &mut RawDevice, on_button: &impl Fn(TabletButton)) -> io::Result<()> {
+    let mut held = Vec::new();
     loop {
-        for event in device.fetch_events()? {
+        let events = match device.fetch_events() {
+            Ok(events) => events,
+            Err(error) => {
+                release_buttons(&mut held, on_button);
+                return Err(error);
+            }
+        };
+        for event in events {
             if let Some(button) = decode_button(raw_event(&event)) {
-                on_button(button);
+                deliver_button(button, &mut held, on_button);
             }
         }
+    }
+}
+
+fn deliver_button(button: TabletButton, held: &mut Vec<u16>, on_button: &impl Fn(TabletButton)) {
+    if button.pressed {
+        if !held.contains(&button.code) {
+            held.push(button.code);
+        }
+    } else {
+        held.retain(|code| *code != button.code);
+    }
+    on_button(button);
+}
+
+fn release_buttons(held: &mut Vec<u16>, on_button: &impl Fn(TabletButton)) {
+    let time_us = micros(SystemTime::now());
+    for code in held.drain(..) {
+        on_button(TabletButton {
+            code,
+            pressed: false,
+            time_us,
+        });
     }
 }
 
@@ -277,6 +315,34 @@ fn range(info: AbsInfo) -> AxisRange {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn releases_held_buttons_when_reader_stops() {
+        let emitted = RefCell::new(Vec::new());
+        let sink = |button| emitted.borrow_mut().push(button);
+        let mut held = Vec::new();
+        for code in [0x100, 0x14b] {
+            deliver_button(
+                TabletButton {
+                    code,
+                    pressed: true,
+                    time_us: 10,
+                },
+                &mut held,
+                &sink,
+            );
+        }
+        release_buttons(&mut held, &sink);
+        let buttons = emitted.borrow();
+        let releases: Vec<u16> = buttons
+            .iter()
+            .filter(|button| !button.pressed)
+            .map(|button| button.code)
+            .collect();
+        assert_eq!(releases, vec![0x100, 0x14b]);
+        assert!(held.is_empty());
+    }
 
     #[test]
     fn matches_a_named_pen_with_pressure_on_any_transport() {
