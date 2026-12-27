@@ -1,4 +1,11 @@
-# Page format, version 2
+# Page format, versions 2 to 4
+
+Pages with sticky notes use at least `format: "folio.page/3"`, `version: 3`. All v2 ink rules
+below still apply. `notes` is an array in stacking order (absent means empty). Each
+entry has a unique nonempty string `id`, finite nonnegative `x` and `y` in page
+pixels at 100%, plain Unicode `text` and a `#RRGGBB` background `color`. The anchor
+is the top left. Zoom and scroll are view state. Older readers reject this header.
+Pages without notes can still use v2.
 
 A Folio page is one `.folio` file: a gzip stream whose payload is a single UTF-8 JSON document.
 The envelope keeps pages small on disk and on the wire, the way Rnote, Xournal++ and VectorCraft store
@@ -35,19 +42,25 @@ refuses to reopen.
 |---|---|---|
 | `folio.page/1` | `1` | Points only; every stroke renders in the default `#1b1725` ink. |
 | `folio.page/2` | `2` | Adds a validated `color` to each stroke. |
+| `folio.page/3` | `3` | Adds editable sticky notes. |
+| `folio.page/4` | `4` | Adds a stroke brush and retains optional sticky notes. |
 
-The reader accepts both pairs and normalizes a version 1 page to version 2 in memory. The writer
-only emits `folio.page/2`, so an old page becomes a coloured page when it is saved again.
+The reader accepts all four pairs and normalizes version 1 to version 2 in memory.
+Adding a note requires at least v3. A pencil or highlighter stroke upgrades the page to v4.
+Removing strokes or notes never downgrades the header. The optional v4 stroke field `brush`
+is `pencil` (width 0.6 + 1.8 × pressure) or `highlighter` (width 18 page pixels, opacity
+0.35 applied once to the whole stroke). Omission means pen. The eraser edits existing strokes.
 
 ## Top level
 
 | Field | Type | Meaning |
 |---|---|---|
-| `format` | string | `folio.page/2` for this document. `folio.page/1` is also accepted. |
-| `version` | integer | `2` for this document. `1` is also accepted. Unknown values are refused. |
+| `format` | string | One of the four formats above. |
+| `version` | integer | Must match the format suffix. Unknown values are refused. |
 | `width` | number | Page width in CSS pixels at 100% zoom. Positive and finite. |
 | `height` | number | Page height in CSS pixels at 100% zoom. Positive and finite. |
 | `strokes` | array | Strokes in drawing order. May be empty. |
+| `notes` | array | Sticky notes since version 3. Omitted if empty. |
 
 ## Strokes and points
 
@@ -108,12 +121,12 @@ A reader MUST:
 
 1. refuse a file that is not a valid gzip stream, before attempting to read JSON;
 2. decompress the payload, then parse the header first and refuse an unsupported `format` or `version`
-   with a clear error. Accepted pairs are `folio.page/1` with `1` and `folio.page/2` with `2`;
+   with a clear error. Accepted pairs are listed in Version history;
 3. refuse malformed JSON, a missing required field, a non-finite coordinate, a pressure outside
    `[0, 1]`, a stroke colour that is not `#RRGGBB`, or a `time_us` that decreases anywhere in the
    page, including between two strokes;
-4. give a version 1 stroke without a colour the default `#1b1725` ink, and write version 2 when the
-   page is saved;
+4. give a version 1 stroke without a colour the default `#1b1725` ink, and write version 2
+   or later when the page is saved;
 5. ignore fields it does not know, so an additive field does not break older readers;
 6. never overwrite a file it could not read.
 

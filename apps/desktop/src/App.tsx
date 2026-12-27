@@ -1,6 +1,9 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RadialMenu } from "./components/radial-menu";
+import { newNote, Sticky } from "./components/sticky";
+import { TabletPanel } from "./components/tablet-panel";
 import { BackgroundBeams } from "./components/ui/background-beams";
 import { HoverBorderGradient } from "./components/ui/hover-border-gradient";
 import { UpdateCard } from "./components/update-card";
@@ -14,7 +17,9 @@ import {
   isDesktop,
   loadPage,
   loadPreferences,
+  onTabletButton,
   pickFolder,
+  type StickyNote,
   saveDefaultFolder,
   saveLocale,
   savePage,
@@ -42,11 +47,26 @@ import {
 } from "./pressure";
 import type { DrawnShape, ShapeKind } from "./shapes";
 import { renderStatus, type StatusMessage } from "./status";
+import {
+  actionForButton,
+  clearEraseHold,
+  clearEraseHolds,
+  readTabletBindings,
+  STYLUS_BUTTON_CODES,
+  setEraseHold,
+  type TabletAction,
+  type TabletBindings,
+  tabletButtonCodes,
+  tabletButtonId,
+  writeTabletBindings,
+} from "./tablet-buttons";
 
+const TOOL_ORDER: readonly Tool[] = ["highlighter", "eraser", "pen", "pencil"];
 const COLORS = [
   { id: "ink", value: "#1b1725" },
   { id: "red", value: "#dc2626" },
   { id: "orange", value: "#ea580c" },
+  { id: "yellow", value: "#facc15" },
   { id: "green", value: "#15803d" },
   { id: "blue", value: "#2563eb" },
   { id: "violet", value: "#7c3aed" },
@@ -91,12 +111,34 @@ export function App() {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
+  const activeTool = useRef<Tool>("pen");
+  const activeColor = useRef(DEFAULT_INK);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const [radial, setRadial] = useState<{ x: number; y: number } | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const feedbackTimer = useRef<number | undefined>(undefined);
   const [bare, setBare] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const revision = useRef(0);
+  const [zoom, setZoom] = useState(1);
+  const [notes, setNotes] = useState<StickyNote[]>([]);
+  const [focusedNote, setFocusedNote] = useState<string | null>(null);
+  const [noteEpoch, setNoteEpoch] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
   const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
   const [pageSize, setPageSizeState] = useState<PageSize>(readPageSize());
   const [pressure, setPressure] = useState<PressureSettings>(readPressureSettings());
+  const [tabletBindings, setTabletBindings] = useState<TabletBindings>(readTabletBindings);
+  const [tabletPanelOpen, setTabletPanelOpen] = useState(false);
+  const [bindingsSaved, setBindingsSaved] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tabletDetected, setTabletDetected] = useState<number[]>([]);
+  const [lastTabletButton, setLastTabletButton] = useState<number | null>(null);
+  const tabletBindingsRef = useRef(tabletBindings);
+  const tabletPanelOpenRef = useRef(tabletPanelOpen);
+  const runTabletActionRef = useRef<(action: TabletAction) => void>(() => {});
+  tabletBindingsRef.current = tabletBindings;
+  tabletPanelOpenRef.current = tabletPanelOpen;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -111,13 +153,17 @@ export function App() {
         );
       },
       () => {
+        revision.current++;
         setDirty(true);
         setCanUndo(paperRef.current?.canUndo() ?? false);
       },
+      setZoom,
+      setNotes,
     );
     paper.setPaperStyle(readPaperStyle());
     paper.setPageSize(readPageSize());
     paper.setPressureSettings(readPressureSettings());
+    paper.setBindings(tabletBindingsRef.current);
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
@@ -146,6 +192,56 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    const track = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") pointer.current = { x: event.clientX, y: event.clientY };
+    };
+    window.addEventListener("pointermove", track, true);
+    window.addEventListener("pointerdown", track, true);
+    const release = () => {
+      setRadial(null);
+      clearEraseHolds();
+      paperRef.current?.clearStylusButtons();
+    };
+    window.addEventListener("blur", release);
+    void onTabletButton((button) => {
+      if (!active) return;
+      const stylus = STYLUS_BUTTON_CODES.some((code) => code === button.code);
+      if (!button.pressed) {
+        clearEraseHold(button.code);
+        if (stylus) paperRef.current?.stylusButton(button.code, false);
+        return;
+      }
+      if (!document.hasFocus()) return;
+      setLastTabletButton(button.code);
+      setTabletDetected((codes) => (codes.includes(button.code) ? codes : [...codes, button.code]));
+      if (tabletPanelOpenRef.current) return;
+      if (stylus) paperRef.current?.stylusButton(button.code, true);
+      const action = actionForButton(tabletBindingsRef.current, button.code);
+      if (action === "eraseHold") {
+        setEraseHold(button.code, button.pressed);
+        return;
+      }
+      runTabletActionRef.current(action);
+    })
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      window.removeEventListener("pointermove", track, true);
+      window.removeEventListener("pointerdown", track, true);
+      window.clearTimeout(feedbackTimer.current);
+      unlisten?.();
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isDesktop || !import.meta.env.PROD) return;
     void checkForUpdates()
       .then((available) => {
@@ -165,7 +261,9 @@ export function App() {
   async function save() {
     if (!paperRef.current) return;
     try {
+      const saved = revision.current;
       const path = await savePage(paperRef.current.toPage(), folder);
+      if (revision.current !== saved) return;
       setDirty(false);
       setCanUndo(paperRef.current.canUndo());
       setStatus({ kind: "key", key: "status.saved", values: { path } });
@@ -174,7 +272,19 @@ export function App() {
     }
   }
 
+  function addNote() {
+    if (!canvasRef.current) return;
+    const note = newNote(canvasRef.current, zoom, notes.length);
+    setFocusedNote(note.id);
+    paperRef.current?.updateNotes([...notes, note]);
+  }
+
   function chooseTool(next: Tool) {
+    activeTool.current = next;
+    if (next !== "pen" && shapeMode) {
+      setShapeMode(false);
+      paperRef.current?.setShapeMode(false);
+    }
     setTool(next);
     paperRef.current?.setTool(next);
   }
@@ -183,12 +293,15 @@ export function App() {
     const paper = paperRef.current;
     if (!paper) return;
     if (!paper.undo()) return;
+    setNoteEpoch((epoch) => epoch + 1);
     setDirty(true);
     setCanUndo(paper.canUndo());
     setStatus({ kind: "key", key: "status.undo" });
   }
 
   function toggleBare() {
+    setSettingsOpen(false);
+    setTabletPanelOpen(false);
     setBare((value) => !value);
   }
 
@@ -213,6 +326,9 @@ export function App() {
       writePageSize(size);
       paperRef.current.setPageSize(size);
       paperRef.current.setPage(page);
+      revision.current++;
+      setFocusedNote(null);
+      setNoteEpoch((epoch) => epoch + 1);
       setDirty(false);
       setCanUndo(false);
       setStatus({
@@ -226,18 +342,22 @@ export function App() {
   }
 
   function chooseColor(value: string) {
+    activeColor.current = value;
     setColor(value);
     paperRef.current?.setColor(value);
   }
 
   function toggleShapes() {
     const enabled = !shapeMode;
+    if (enabled) chooseTool("pen");
     setShapeMode(enabled);
     paperRef.current?.setShapeMode(enabled);
     setStatus({ kind: "key", key: enabled ? "status.shapeMode" : "status.freehand" });
   }
 
   function chooseShape(value: ShapeKind) {
+    if (!shapeMode) toggleShapes();
+    else chooseTool("pen");
     setShape(value);
     paperRef.current?.setShape(value);
   }
@@ -353,17 +473,138 @@ export function App() {
     writePressureSettings(next);
   }
 
+  function toggleTabletPanel() {
+    setSettingsOpen(false);
+    setLastTabletButton(null);
+    clearEraseHolds();
+    paperRef.current?.clearStylusButtons();
+    setTabletPanelOpen(!tabletPanelOpen);
+  }
+
+  function applyBindings(next: TabletBindings) {
+    setTabletBindings(next);
+    paperRef.current?.setBindings(next);
+    setBindingsSaved(writeTabletBindings(next));
+    clearEraseHolds();
+  }
+
+  function showFeedback(text: string) {
+    window.clearTimeout(feedbackTimer.current);
+    setFeedback(text);
+    feedbackTimer.current = window.setTimeout(() => setFeedback(""), 900);
+  }
+
+  function runTabletAction(action: TabletAction) {
+    if (action === "radial") {
+      setSettingsOpen(false);
+      setFeedback("");
+      setRadial((current) =>
+        current
+          ? null
+          : (pointer.current ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 }),
+      );
+      return;
+    }
+    if (action !== "cycleColor" && action !== "cycleTool" && action !== "none") setRadial(null);
+    switch (action) {
+      case "cycleTool": {
+        const next = TOOL_ORDER[(TOOL_ORDER.indexOf(activeTool.current) + 1) % TOOL_ORDER.length];
+        chooseTool(next);
+        showFeedback(t(`palette.${next}`));
+        break;
+      }
+      case "cycleColor": {
+        const index = COLORS.findIndex((swatch) => swatch.value === activeColor.current);
+        const next = COLORS[(index + 1) % COLORS.length];
+        chooseColor(next.value);
+        showFeedback(t(`colors.${next.id}`));
+        break;
+      }
+      case "note":
+        addNote();
+        break;
+      case "zoomIn":
+        paperRef.current?.setZoom(zoom * 1.25);
+        break;
+      case "zoomOut":
+        paperRef.current?.setZoom(zoom / 1.25);
+        break;
+      case "resetZoom":
+        paperRef.current?.setZoom(1);
+        break;
+      case "undo":
+        undo();
+        break;
+      case "pen":
+      case "highlighter":
+      case "pencil":
+      case "eraser":
+        chooseTool(action);
+        break;
+      case "focus":
+        toggleBare();
+        break;
+      case "shapes":
+        toggleShapes();
+        break;
+      case "save":
+        void save();
+        break;
+      case "open":
+        void open();
+        break;
+      case "annotate":
+        void annotateScreen();
+        break;
+      default:
+        break;
+    }
+  }
+
+  runTabletActionRef.current = runTabletAction;
+
+  function tabletButtonLabel(code: number): string {
+    if (code === 0x14b) return t("tablet.buttons.stylus1");
+    if (code === 0x14c) return t("tablet.buttons.stylus2");
+    if (code >= 0x100 && code <= 0x107) {
+      return t("tablet.buttons.key", { number: code - 0x100 + 1 });
+    }
+    return t("tablet.buttons.unknown", { code: tabletButtonId(code) });
+  }
+
+  const buttonCodes = tabletButtonCodes([
+    ...tabletDetected,
+    ...Object.keys(tabletBindings)
+      .filter((id) => /^0x[0-9a-f]+$/.test(id))
+      .map(Number),
+  ]);
+  function hint(action: TabletAction, text: string) {
+    return [
+      text,
+      ...buttonCodes
+        .filter((code) => actionForButton(tabletBindings, code) === action)
+        .map(tabletButtonLabel),
+    ].join(" · ");
+  }
+
   useHotkeys(
     [
       { hotkey: "Mod+S", callback: () => void save() },
       { hotkey: "Mod+O", callback: () => void open() },
       { hotkey: "Mod+Z", callback: undo },
-      { hotkey: "Escape", callback: () => setBare(false) },
+      {
+        hotkey: "Escape",
+        callback: () => {
+          setBare(false);
+          setSettingsOpen(false);
+          setTabletPanelOpen(false);
+        },
+      },
       { hotkey: "F", callback: toggleBare },
       { hotkey: "P", callback: () => chooseTool("pen") },
       { hotkey: "E", callback: () => chooseTool("eraser") },
     ],
-    { preventDefault: true },
+    { preventDefault: true, enabled: !tabletPanelOpen && !radial },
   );
 
   const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
@@ -374,6 +615,22 @@ export function App() {
 
   return (
     <main className={bare ? "app app--bare" : "app"}>
+      {radial && (
+        <RadialMenu
+          at={radial}
+          tool={tool}
+          color={color}
+          shapes={shapeMode}
+          select={runTabletAction}
+          close={() => setRadial(null)}
+        />
+      )}
+      {feedback && !radial && (
+        <div className="tool-feedback" aria-live="polite">
+          <span className="radial-swatch" style={{ backgroundColor: color }} />
+          {feedback}
+        </div>
+      )}
       <header className="bar">
         <BackgroundBeams />
         <div className="brand">
@@ -480,7 +737,6 @@ export function App() {
           <select
             aria-label={t("toolbar.shape")}
             value={shape}
-            disabled={!shapeMode}
             onChange={(event) => chooseShape(event.target.value as ShapeKind)}
           >
             {SHAPES.map((item) => (
@@ -542,59 +798,94 @@ export function App() {
             />
           </fieldset>
         </div>
-        <div className="tool-group">
-          <span className="tool-label" id="pressure-label">
-            {t("pressure.label")}
-          </span>
-          <select
-            aria-labelledby="pressure-label"
-            value={pressure.profile}
-            onChange={(event) =>
-              choosePressure({ ...pressure, profile: event.target.value as PressureProfile })
-            }
-          >
-            {PRESSURE_PROFILE_IDS.map((profile) => (
-              <option key={profile} value={profile}>
-                {t(`pressure.${profile}`)}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("pressure.curve")}
-            value={pressure.curve}
-            onChange={(event) =>
-              choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
-            }
-          >
-            {PRESSURE_CURVES.map((curve) => (
-              <option key={curve} value={curve}>
-                {t(`pressure.${curve}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="tool-group folders">
-          <button
-            type="button"
-            onClick={chooseSessionFolder}
-            disabled={!isDesktop}
-            title={t("toolbar.sessionFolderTitle")}
-          >
-            {t("toolbar.sessionFolder")}
-          </button>
-          <button
-            type="button"
-            onClick={chooseDefaultFolder}
-            disabled={!isDesktop}
-            title={t("toolbar.defaultFolderTitle")}
-          >
-            {t("toolbar.defaultFolder")}
-          </button>
-          <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
-            {folderLabel}
-          </span>
-        </div>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={tabletPanelOpen}
+          onClick={toggleTabletPanel}
+          title={t("tablet.openHint")}
+        >
+          {t("tablet.open")}
+        </button>
+        <button
+          type="button"
+          className="settings-toggle"
+          aria-expanded={settingsOpen}
+          onClick={() => {
+            setTabletPanelOpen(false);
+            setSettingsOpen(!settingsOpen);
+          }}
+        >
+          {t("palette.settings")}
+        </button>
+        {settingsOpen && (
+          <div className="settings-panel">
+            <div className="tool-group">
+              <span className="tool-label" id="pressure-label">
+                {t("pressure.label")}
+              </span>
+              <select
+                aria-labelledby="pressure-label"
+                value={pressure.profile}
+                onChange={(event) =>
+                  choosePressure({ ...pressure, profile: event.target.value as PressureProfile })
+                }
+              >
+                {PRESSURE_PROFILE_IDS.map((profile) => (
+                  <option key={profile} value={profile}>
+                    {t(`pressure.${profile}`)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={t("pressure.curve")}
+                value={pressure.curve}
+                onChange={(event) =>
+                  choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
+                }
+              >
+                {PRESSURE_CURVES.map((curve) => (
+                  <option key={curve} value={curve}>
+                    {t(`pressure.${curve}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="tool-group folders">
+              <button
+                type="button"
+                onClick={chooseSessionFolder}
+                disabled={!isDesktop}
+                title={t("toolbar.sessionFolderTitle")}
+              >
+                {t("toolbar.sessionFolder")}
+              </button>
+              <button
+                type="button"
+                onClick={chooseDefaultFolder}
+                disabled={!isDesktop}
+                title={t("toolbar.defaultFolderTitle")}
+              >
+                {t("toolbar.defaultFolder")}
+              </button>
+              <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
+                {folderLabel}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
+      {tabletPanelOpen && (
+        <TabletPanel
+          codes={buttonCodes}
+          bindings={tabletBindings}
+          last={lastTabletButton}
+          label={tabletButtonLabel}
+          apply={applyBindings}
+          saved={bindingsSaved}
+          close={() => setTabletPanelOpen(false)}
+        />
+      )}
       {update && (
         <UpdateCard
           update={update}
@@ -604,12 +895,45 @@ export function App() {
           onDismiss={() => setUpdate(null)}
         />
       )}
-      <div className="workspace">
+      <div
+        className="workspace"
+        onPointerDownCapture={() => {
+          if (settingsOpen) setSettingsOpen(false);
+        }}
+      >
         <nav className="palette" aria-label={t("palette.label")}>
           <button
             type="button"
+            className="cycle-color"
+            onClick={() => runTabletAction("cycleColor")}
+            title={hint("cycleColor", t("tablet.actions.cycleColor"))}
+            aria-label={t("tablet.actions.cycleColor")}
+          >
+            <span className="radial-swatch" style={{ backgroundColor: color }} />
+            {t("palette.colors")} ↻
+          </button>
+          <button
+            type="button"
+            onClick={() => runTabletAction("cycleTool")}
+            title={hint("cycleTool", t("tablet.actions.cycleTool"))}
+          >
+            {t("tablet.actions.cycleTool")} ↻
+          </button>
+          {(["highlighter", "pencil"] as const).map((item) => (
+            <button
+              type="button"
+              key={item}
+              aria-pressed={tool === item}
+              title={hint(item, t(`palette.${item}`))}
+              onClick={() => chooseTool(item)}
+            >
+              {t(`palette.${item}`)}
+            </button>
+          ))}
+          <button
+            type="button"
             aria-pressed={tool === "pen"}
-            title={t("palette.penHint")}
+            title={hint("pen", t("palette.penHint"))}
             onClick={() => chooseTool("pen")}
           >
             {t("palette.pen")}
@@ -617,17 +941,77 @@ export function App() {
           <button
             type="button"
             aria-pressed={tool === "eraser"}
-            title={t("palette.eraserHint")}
+            title={hint("eraser", t("palette.eraserHint"))}
             onClick={() => chooseTool("eraser")}
           >
             {t("palette.eraser")}
           </button>
-          <button type="button" onClick={undo} disabled={!canUndo} title={t("palette.undoHint")}>
+          <button
+            type="button"
+            className="add-note"
+            title={hint("note", t("palette.note"))}
+            onClick={addNote}
+          >
+            {t("palette.note")}
+          </button>
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            title={hint("undo", t("palette.undoHint"))}
+          >
             {t("palette.undo")}
           </button>
+          <div className="zoom">
+            <button
+              type="button"
+              aria-label={t("palette.zoomOut")}
+              title={hint("zoomOut", t("palette.zoomOut"))}
+              disabled={zoom <= 0.25}
+              onClick={() => runTabletAction("zoomOut")}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              title={hint("resetZoom", t("palette.reset"))}
+              onClick={() => runTabletAction("resetZoom")}
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              aria-label={t("palette.zoomIn")}
+              title={hint("zoomIn", t("palette.zoomIn"))}
+              disabled={zoom >= 4}
+              onClick={() => runTabletAction("zoomIn")}
+            >
+              +
+            </button>
+          </div>
         </nav>
         <div className="paper-shell">
-          <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+          <div className="sheet">
+            <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+            {notes.map((note) => (
+              <Sticky
+                key={note.id}
+                note={note}
+                zoom={zoom}
+                focus={focusedNote === note.id}
+                cancel={noteEpoch}
+                change={(next, checkpoint) =>
+                  paperRef.current?.updateNotes(
+                    notes.map((item) => (item.id === next.id ? next : item)),
+                    checkpoint,
+                  )
+                }
+                remove={() =>
+                  paperRef.current?.updateNotes(notes.filter((item) => item.id !== note.id))
+                }
+              />
+            ))}
+          </div>
         </div>
       </div>
       <p className="status" role="status">

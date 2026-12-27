@@ -1,7 +1,7 @@
 import type { Point, Stroke } from "./folio";
 
 /** Tool that is active on the page. */
-export type Tool = "pen" | "eraser";
+export type Tool = "pen" | "eraser" | "highlighter" | "pencil";
 
 /** A point of the eraser tip trail, in page pixels. */
 export type ErasePoint = { x: number; y: number };

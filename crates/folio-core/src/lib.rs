@@ -72,6 +72,13 @@ impl Point {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Brush {
+    Highlighter,
+    Pencil,
+}
+
 /// An ordered set of points, split on pen-up, with its ink colour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
@@ -80,6 +87,9 @@ pub struct Stroke {
     /// [`DEFAULT_INK`] when read.
     #[serde(default = "default_ink")]
     pub color: String,
+    /// Omitted for ordinary pen ink, including all v1 to v3 strokes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brush: Option<Brush>,
 }
 
 fn default_ink() -> String {
@@ -91,6 +101,7 @@ impl Default for Stroke {
         Self {
             points: Vec::new(),
             color: default_ink(),
+            brush: None,
         }
     }
 }
@@ -100,6 +111,7 @@ impl Stroke {
         Self {
             points,
             color: default_ink(),
+            brush: None,
         }
     }
 
@@ -109,6 +121,7 @@ impl Stroke {
         Self {
             points,
             color: color.into(),
+            brush: None,
         }
     }
 
@@ -155,10 +168,19 @@ impl Bounds {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StickyNote {
+    pub id: String,
+    pub x: f32,
+    pub y: f32,
+    pub text: String,
+    pub color: String,
+}
+
 /// One page, as stored in a single `.folio` file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
-    /// Always `folio.page/2` for this version; see `docs/format.md`.
+    /// See `docs/format.md` for the supported page headers.
     pub format: String,
     /// Integer format version; unknown values are refused, never guessed.
     pub version: u32,
@@ -168,6 +190,8 @@ pub struct Page {
     pub height: f32,
     /// Strokes in drawing order.
     pub strokes: Vec<Stroke>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<StickyNote>,
 }
 
 impl Page {
@@ -178,6 +202,7 @@ impl Page {
             width,
             height,
             strokes: Vec::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -222,12 +247,17 @@ impl Page {
             width: f32,
             height: f32,
             strokes: Vec<Stroke>,
+            #[serde(default)]
+            notes: Vec<StickyNote>,
         }
 
         let header: Header = serde_json::from_slice(json)?;
         let supported = matches!(
             (header.format.as_str(), header.version),
-            (PAGE_FORMAT, PAGE_VERSION) | (LEGACY_PAGE_FORMAT, LEGACY_PAGE_VERSION)
+            (PAGE_FORMAT, PAGE_VERSION)
+                | (LEGACY_PAGE_FORMAT, LEGACY_PAGE_VERSION)
+                | ("folio.page/3", 3)
+                | ("folio.page/4", 4)
         );
         if !supported {
             if header.version != PAGE_VERSION && header.version != LEGACY_PAGE_VERSION {
@@ -237,12 +267,18 @@ impl Page {
         }
 
         let body: Body = serde_json::from_slice(json)?;
+        let annotated = header.version >= 3;
         let page = Self {
-            format: PAGE_FORMAT.to_owned(),
-            version: PAGE_VERSION,
+            format: if annotated {
+                header.format
+            } else {
+                PAGE_FORMAT.to_owned()
+            },
+            version: header.version.max(PAGE_VERSION),
             width: body.width,
             height: body.height,
             strokes: body.strokes,
+            notes: body.notes,
         };
         page.validate()?;
         Ok(page)
@@ -265,11 +301,27 @@ impl Page {
     }
 
     fn validate(&self) -> Result<(), PageError> {
-        if self.format != PAGE_FORMAT {
+        let styled = self.format == "folio.page/4" && self.version == 4;
+        let annotated = styled || (self.format == "folio.page/3" && self.version == 3);
+        if !annotated && self.format != PAGE_FORMAT {
             return Err(PageError::UnsupportedFormat(self.format.clone()));
         }
-        if self.version != PAGE_VERSION {
+        if !annotated && self.version != PAGE_VERSION {
             return Err(PageError::UnsupportedVersion(self.version));
+        }
+        let mut ids = std::collections::HashSet::new();
+        for note in &self.notes {
+            if !annotated
+                || note.id.is_empty()
+                || !ids.insert(&note.id)
+                || !note.x.is_finite()
+                || !note.y.is_finite()
+                || note.x < 0.0
+                || note.y < 0.0
+                || !is_hex_color(&note.color)
+            {
+                return Err(PageError::Invalid("invalid sticky note".to_owned()));
+            }
         }
         if !(self.width.is_finite()
             && self.height.is_finite()
@@ -283,6 +335,11 @@ impl Page {
 
         let mut previous_time: Option<i64> = None;
         for stroke in &self.strokes {
+            if stroke.brush.is_some() && !styled {
+                return Err(PageError::Invalid(
+                    "brush requires page version 4".to_owned(),
+                ));
+            }
             if !is_hex_color(&stroke.color) {
                 return Err(PageError::Invalid(
                     "stroke color must be a #RRGGBB value".to_owned(),
@@ -443,6 +500,15 @@ mod tests {
         assert!(json.contains("\"version\": 2"));
         assert!(json.contains("\"color\": \"#1b1725\""));
         assert_eq!(Page::from_json(&json).expect("deserialize"), page);
+    }
+
+    #[test]
+    fn annotated_page_preserves_notes_and_rejects_duplicate_ids() {
+        let mut page = Page::from_json(r##"{"format":"folio.page/3","version":3,"width":500,"height":600,"strokes":[],"notes":[{"id":"a","x":20,"y":30,"text":"Idée\nx²","color":"#fff1a8"}]}"##).unwrap();
+        assert_eq!(page.notes[0].text, "Idée\nx²");
+        assert_eq!(Page::from_bytes(&page.to_bytes().unwrap()).unwrap(), page);
+        page.notes.push(page.notes[0].clone());
+        assert!(page.to_bytes().is_err());
     }
 
     #[test]
@@ -610,14 +676,30 @@ mod tests {
     }
 
     #[test]
+    fn styled_ink_round_trips_and_requires_v4() {
+        let mut page = Page::new(500.0, 400.0);
+        for brush in [Brush::Pencil, Brush::Highlighter] {
+            let mut stroke = Stroke::new(vec![point(2.0, 3.0, 0), point(5.0, 6.0, 0)]);
+            stroke.brush = Some(brush);
+            page.strokes.push(stroke);
+        }
+        assert!(page.to_bytes().is_err());
+        page.version = 4;
+        page.format = "folio.page/4".into();
+        let restored = Page::from_bytes(&page.to_bytes().unwrap()).unwrap();
+        assert_eq!(page, restored);
+        assert!(render::render_svg(&page).contains("stroke-opacity=\"0.35\""));
+    }
+
+    #[test]
     fn unknown_version_is_refused_before_the_body() {
-        // The body is not a valid version 3 page: only a header-first reader can
+        // The body is not a valid version 5 page: only a header-first reader can
         // report the version instead of a parse error.
         let json =
-            r#"{"format":"folio.page/3","version":3,"width":1280.0,"height":900.0,"layers":[]}"#;
+            r#"{"format":"folio.page/5","version":5,"width":1280.0,"height":900.0,"layers":[]}"#;
         assert!(matches!(
             Page::from_json(json),
-            Err(PageError::UnsupportedVersion(3))
+            Err(PageError::UnsupportedVersion(5))
         ));
     }
 
@@ -662,10 +744,10 @@ mod tests {
     #[test]
     fn a_future_version_is_reported_as_unsupported_before_the_format() {
         let json =
-            r#"{"format":"folio.page/3","version":3,"width":10.0,"height":10.0,"strokes":[]}"#;
+            r#"{"format":"folio.page/5","version":5,"width":10.0,"height":10.0,"strokes":[]}"#;
         assert!(matches!(
             Page::from_json(json),
-            Err(PageError::UnsupportedVersion(3))
+            Err(PageError::UnsupportedVersion(5))
         ));
     }
 }

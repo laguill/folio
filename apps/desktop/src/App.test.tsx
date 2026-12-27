@@ -19,6 +19,9 @@ vi.mock("./paper", () => ({
     setPressureSettings() {}
     setShapeMode() {}
     setShape() {}
+    setTool() {}
+    setBindings() {}
+    clearStylusButtons() {}
     setFolder() {}
     destroy() {}
   },
@@ -31,6 +34,7 @@ describe("App", () => {
     render(<App />);
     expect(screen.getByLabelText("Ink page")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("button", { name: "Folder…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Default folder…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Updates" })).toBeDisabled();
@@ -50,7 +54,7 @@ describe("App", () => {
 
     const toggle = screen.getByRole("button", { name: "Shapes: off" });
     const shape = screen.getByRole("combobox", { name: "Shape" });
-    expect(shape).toBeDisabled();
+    expect(shape).toBeEnabled();
     fireEvent.click(toggle);
     expect(screen.getByRole("button", { name: "Shapes: on" })).toHaveAttribute(
       "aria-pressed",
@@ -63,6 +67,7 @@ describe("App", () => {
 
   it("persists the pressure profile and curve", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const profile = screen.getByRole("combobox", { name: "Pressure" });
     const curve = screen.getByRole("combobox", { name: "Pressure curve" });
     expect(profile).toHaveValue("balanced");
@@ -96,6 +101,24 @@ describe("App", () => {
     expect(screen.getByLabelText("Page d’encre")).toBe(canvas);
     expect(paperState.instances).toBe(instances + 1);
     expect(localStorage.getItem("folio.locale")).toBe("fr");
+  });
+
+  it("lists tablet buttons, saves assignments and resets to defaults", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Tablet and stylus" }));
+
+    const key1 = screen.getByRole("combobox", { name: "Tablet key 1" });
+    expect(key1).toHaveValue("undo");
+    fireEvent.change(key1, { target: { value: "eraser" } });
+    expect(key1).toHaveValue("eraser");
+    expect(JSON.parse(localStorage.getItem("folio.tablet.buttons") ?? "{}")).toMatchObject({
+      "0x100": "eraser",
+    });
+    expect(screen.getByRole("combobox", { name: "Stylus button 1" })).toHaveValue("eraseHold");
+    expect(screen.getByRole("combobox", { name: "Tablet key 8" })).toHaveValue("annotate");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(key1).toHaveValue("undo");
   });
 
   it("restores the saved locale on the next launch", async () => {

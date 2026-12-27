@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::{DEFAULT_INK, Page, Stroke, is_hex_color};
+use crate::{Brush, DEFAULT_INK, Page, Stroke, is_hex_color};
 
 /// Stroke width in CSS pixels at mean pressure `0.0`.
 const MIN_WIDTH: f32 = 1.0;
@@ -128,7 +128,7 @@ fn median_cadence(page: &Page) -> f32 {
             let span_us = last.time_us - first.time_us;
             let intervals = stroke.points.len().checked_sub(1)?;
             (span_us > 0 && intervals > 0)
-                .then(|| intervals as f32 / (span_us as f32 / 1_000_000.0))
+                .then_some(intervals as f32 / (span_us as f32 / 1_000_000.0))
         })
         .collect();
     if rates.is_empty() {
@@ -171,9 +171,16 @@ pub fn render_svg(page: &Page) -> String {
         if stroke.points.is_empty() {
             continue;
         }
-        let stroke_width = MIN_WIDTH + PRESSURE_WIDTH * mean_pressure(stroke);
+        let stroke_width = match stroke.brush {
+            Some(Brush::Highlighter) => 18.0,
+            Some(Brush::Pencil) => 0.6 + 1.8 * mean_pressure(stroke),
+            None => MIN_WIDTH + PRESSURE_WIDTH * mean_pressure(stroke),
+        };
         svg.push_str("    <path stroke=\"");
         svg.push_str(stroke_color(stroke));
+        if stroke.brush == Some(Brush::Highlighter) {
+            svg.push_str("\" stroke-opacity=\"0.35");
+        }
         svg.push_str("\" stroke-width=\"");
         svg.push_str(&num(stroke_width));
         svg.push_str("\" d=\"");
