@@ -68,6 +68,14 @@ test("pad and stylus assignments listen in the panel and act once after closing"
   await expect(ring).toBeVisible();
   await press(332);
   await expect(ring).toHaveCount(0);
+  const latest = page.getByRole("textbox", { name: "Sticky note" }).last();
+  await latest.fill("A");
+  await press(256);
+  await expect(latest).toHaveValue("");
+  await latest.fill("B");
+  await press(256);
+  await expect(latest).toBeVisible();
+  await expect(latest).toHaveValue("");
   await press(262);
   await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
   await panel.click();

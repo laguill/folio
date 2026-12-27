@@ -32,12 +32,14 @@ export function Sticky({
   note,
   zoom,
   focus,
+  cancel,
   change,
   remove,
 }: {
   note: StickyNote;
   zoom: number;
   focus: boolean;
+  cancel: number;
   change: (note: StickyNote, checkpoint?: boolean) => void;
   remove: () => void;
 }) {
@@ -48,6 +50,12 @@ export function Sticky({
   useEffect(() => {
     if (focus) field.current?.focus({ preventScroll: true });
   }, [focus]);
+  useEffect(() => {
+    if (cancel >= 0) {
+      editing.current = false;
+      drag.current = null;
+    }
+  }, [cancel]);
   return (
     <div
       className="sticky"

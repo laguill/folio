@@ -163,14 +163,53 @@ describe("Paper tools", () => {
       [120, 20],
       [120, 120],
     ]);
-    expect(paper.toPage().strokes.map((item) => item.brush)).toEqual([
+    const split = paper.toPage().strokes;
+    expect(split.map((item) => item.brush)).toEqual([
       "highlighter",
       "highlighter",
       "pencil",
       "pencil",
     ]);
+    for (const piece of split) {
+      const baseline = piece.brush === "highlighter" ? 50 : 90;
+      expect(piece.points.every((point) => Math.abs(point.y - baseline) < 0.001)).toBe(true);
+    }
+    for (const brush of ["highlighter", "pencil"] as const) {
+      const fragments = split.filter((piece) => piece.brush === brush);
+      expect(Math.max(...fragments[0].points.map((point) => point.x))).toBeLessThan(120);
+      expect(Math.min(...fragments[1].points.map((point) => point.x))).toBeGreaterThan(120);
+    }
     paper.undo();
     expect(paper.toPage()).toEqual(saved);
+    paper.destroy();
+  });
+
+  it("skips empty trailing strokes when offsetting a reopened clock", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    const saved: Page = {
+      format: "folio.page/2",
+      version: 2,
+      width: 500,
+      height: 500,
+      strokes: [
+        {
+          color: "#1b1725",
+          points: [
+            { x: 1, y: 1, pressure: 0.5, tilt_x: 0, tilt_y: 0, time_us: 1_000_000 },
+            { x: 2, y: 2, pressure: 0.5, tilt_x: 0, tilt_y: 0, time_us: 1_000_100 },
+          ],
+        },
+        { color: "#1b1725", points: [] },
+      ],
+    };
+    paper.setPage(saved);
+    draw(canvas, [
+      [10, 10],
+      [20, 20],
+    ]);
+    const added = paper.toPage().strokes.at(-1);
+    expect(added?.points[0].time_us).toBeGreaterThanOrEqual(1_000_100);
     paper.destroy();
   });
 

@@ -123,6 +123,7 @@ export function App() {
   const [zoom, setZoom] = useState(1);
   const [notes, setNotes] = useState<StickyNote[]>([]);
   const [focusedNote, setFocusedNote] = useState<string | null>(null);
+  const [noteEpoch, setNoteEpoch] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
   const [paper, setPaper] = useState<PaperStyle>(readPaperStyle());
   const [pageSize, setPageSizeState] = useState<PageSize>(readPageSize());
@@ -292,6 +293,7 @@ export function App() {
     const paper = paperRef.current;
     if (!paper) return;
     if (!paper.undo()) return;
+    setNoteEpoch((epoch) => epoch + 1);
     setDirty(true);
     setCanUndo(paper.canUndo());
     setStatus({ kind: "key", key: "status.undo" });
@@ -326,6 +328,7 @@ export function App() {
       paperRef.current.setPage(page);
       revision.current++;
       setFocusedNote(null);
+      setNoteEpoch((epoch) => epoch + 1);
       setDirty(false);
       setCanUndo(false);
       setStatus({
@@ -996,6 +999,7 @@ export function App() {
                 note={note}
                 zoom={zoom}
                 focus={focusedNote === note.id}
+                cancel={noteEpoch}
                 change={(next, checkpoint) =>
                   paperRef.current?.updateNotes(
                     notes.map((item) => (item.id === next.id ? next : item)),

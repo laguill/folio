@@ -420,7 +420,14 @@ export class Paper {
     if (!this.live) return;
     const points = this.live;
     // A reopened page can have a later clock than this WebView session.
-    const last = this.ops.strokes.at(-1)?.points.at(-1)?.time_us ?? 0;
+    let last = 0;
+    for (let index = this.ops.strokes.length - 1; index >= 0; index -= 1) {
+      const trailing = this.ops.strokes[index].points.at(-1);
+      if (trailing) {
+        last = trailing.time_us;
+        break;
+      }
+    }
     this.timeOffset = Math.max(this.timeOffset, last - points[0].time_us);
     if (this.timeOffset) {
       for (const point of points) point.time_us += this.timeOffset;
@@ -573,6 +580,19 @@ export class Paper {
     this.canvas.height = Math.max(1, Math.round(height * ratio));
     this.ctx.setTransform(this.canvas.width / width, 0, 0, this.canvas.height / height, 0, 0);
     this.draw();
+    if (this.marker && this.live && this.liveBrush === "highlighter") {
+      const marker = this.marker;
+      marker.canvas.width = this.canvas.width;
+      marker.canvas.height = this.canvas.height;
+      marker.setTransform(this.canvas.width / width, 0, 0, this.canvas.height / height, 0, 0);
+      marker.clearRect(0, 0, width, height);
+      let previous = this.live[0];
+      this.dot(previous, this.liveColor, "highlighter", marker);
+      for (const point of this.live.slice(1)) {
+        this.segment(previous, point, this.liveColor, "highlighter", marker);
+        previous = point;
+      }
+    }
   }
 
   private draw(): void {

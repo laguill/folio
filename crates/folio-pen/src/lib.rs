@@ -21,7 +21,9 @@ const ABS_Y: u16 = 0x01;
 const ABS_PRESSURE: u16 = 0x18;
 const ABS_TILT_X: u16 = 0x1a;
 const ABS_TILT_Y: u16 = 0x1b;
+#[cfg(any(target_os = "linux", test))]
 pub(crate) const BTN_0: u16 = 0x100;
+#[cfg(any(target_os = "linux", test))]
 pub(crate) const BTN_9: u16 = 0x109;
 const BTN_STYLUS: u16 = 0x14b;
 const BTN_STYLUS2: u16 = 0x14c;
@@ -68,11 +70,13 @@ pub struct TabletButton {
     pub time_us: u64,
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn is_tablet_button(code: u16) -> bool {
     (BTN_0..=BTN_9).contains(&code) || matches!(code, BTN_STYLUS | BTN_STYLUS2)
 }
 
 /// Decodes a raw key event into a tablet button press or release, ignoring repeats and other keys.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn decode_button(event: RawEvent) -> Option<TabletButton> {
     if event.kind != EV_KEY || !is_tablet_button(event.code) {
         return None;

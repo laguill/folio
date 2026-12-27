@@ -90,6 +90,15 @@ export function RadialMenu({
             type="button"
             className="radial-item"
             data-active={active}
+            aria-pressed={
+              action === "pen" ||
+              action === "pencil" ||
+              action === "highlighter" ||
+              action === "eraser" ||
+              action === "shapes"
+                ? active
+                : undefined
+            }
             aria-label={t(`tablet.actions.${action}`)}
             style={{ left: `${50 + 36 * Math.sin(angle)}%`, top: `${50 - 36 * Math.cos(angle)}%` }}
             onClick={() => select(action)}
