@@ -92,6 +92,9 @@ flatpak build-finish "$work/build" \
   --device=all \
   --filesystem=home
 
+# Git drops empty directories from the gh-pages repo; OSTree update-repo expects them.
+mkdir -p "$repo/refs/remotes" "$repo/refs/mirrors" "$repo/tmp"
+
 flatpak build-export \
   --gpg-sign="$gpg_key" \
   --gpg-homedir="$gpg_homedir" \
