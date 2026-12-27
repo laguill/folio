@@ -128,7 +128,7 @@ fn median_cadence(page: &Page) -> f32 {
             let span_us = last.time_us - first.time_us;
             let intervals = stroke.points.len().checked_sub(1)?;
             (span_us > 0 && intervals > 0)
-                .then(|| intervals as f32 / (span_us as f32 / 1_000_000.0))
+                .then_some(intervals as f32 / (span_us as f32 / 1_000_000.0))
         })
         .collect();
     if rates.is_empty() {
