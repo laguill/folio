@@ -29,9 +29,9 @@ describe("tablet button bindings", () => {
       expect(action).not.toBe("none");
       expect(TABLET_ACTIONS).toContain(action);
     }
-    for (const code of STYLUS_BUTTON_CODES) {
-      expect(actionForButton(DEFAULT_TABLET_BINDINGS, code)).toBe("eraseHold");
-    }
+    expect(actionForButton(DEFAULT_TABLET_BINDINGS, 331)).toBe("eraseHold");
+    expect(actionForButton(DEFAULT_TABLET_BINDINGS, 332)).toBe("radial");
+    expect(actionForButton(DEFAULT_TABLET_BINDINGS, 0x102)).toBe("cycleColor");
     expect(actionForButton(DEFAULT_TABLET_BINDINGS, 0x100)).toBe("undo");
   });
 
@@ -42,7 +42,7 @@ describe("tablet button bindings", () => {
     );
     const saved = readTabletBindings();
     expect(actionForButton(saved, 0x100)).toBe("eraser");
-    expect(actionForButton(saved, 0x101)).toBe("pen");
+    expect(actionForButton(saved, 0x101)).toBe("cycleTool");
     expect(actionForButton(saved, 264)).toBe("save");
 
     localStorage.setItem(TABLET_BINDINGS_STORAGE, "{not json");
@@ -55,7 +55,7 @@ describe("tablet button bindings", () => {
 
     const reloaded = readTabletBindings();
     expect(actionForButton(reloaded, 0x100)).toBe("none");
-    expect(actionForButton(reloaded, 0x101)).toBe("pen");
+    expect(actionForButton(reloaded, 0x101)).toBe("cycleTool");
   });
 
   it("lists known buttons first and appends unknown detected codes once, sorted", () => {

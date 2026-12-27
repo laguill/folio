@@ -69,6 +69,8 @@ export class Paper {
   private destroyed = false;
   private color = DEFAULT_INK;
   private liveColor = DEFAULT_INK;
+  private liveBrush: Stroke["brush"];
+  private marker: CanvasRenderingContext2D | null = null;
   private shapeMode = false;
   private shape: ShapeKind = "auto";
   private folder: string | null = null;
@@ -126,6 +128,7 @@ export class Paper {
   }
 
   destroy(): void {
+    this.marker?.canvas.remove();
     this.destroyed = true;
     this.unlisten?.();
     this.unlisten = null;
@@ -142,8 +145,8 @@ export class Paper {
     return {
       ...this.page,
       strokes: this.page.strokes.map((stroke) => ({
+        ...stroke,
         points: [...stroke.points],
-        color: stroke.color,
       })),
     };
   }
@@ -152,6 +155,7 @@ export class Paper {
     this.page = {
       ...page,
       strokes: page.strokes.map((stroke) => ({
+        ...stroke,
         points: [...stroke.points],
         color: stroke.color || DEFAULT_INK,
       })),
@@ -165,7 +169,11 @@ export class Paper {
 
   updateNotes(notes: StickyNote[], checkpoint = true) {
     if (checkpoint) this.remember(this.page.notes ?? []);
-    this.page = { ...this.page, format: "folio.page/3", version: 3, notes };
+    if (this.page.version < 3) {
+      this.page.format = "folio.page/3";
+      this.page.version = 3;
+    }
+    this.page.notes = notes;
     this.onNotes?.(notes);
     this.onChange?.();
   }
@@ -256,6 +264,7 @@ export class Paper {
 
   /** Restores the strokes as they were before the last gesture, and says whether it did. */
   undo(): boolean {
+    if (this.live || this.erasing) return false;
     const notes = this.history.pop();
     if (notes) {
       this.updateNotes(notes, false);
@@ -320,6 +329,7 @@ export class Paper {
   };
 
   private down = (event: PointerEvent) => {
+    if (this.live || this.erasing) return;
     // WebKit can echo an evdev stylus button as a right/middle mouse press.
     // The hardware action wins; a side click alone must never deposit a dot.
     const side = (event.buttons & 6) !== 0 || event.button === 1 || event.button === 2;
@@ -342,12 +352,14 @@ export class Paper {
     this.anchor = null;
     this.live = [];
     this.liveColor = this.color;
+    this.liveBrush = this.tool === "pencil" || this.tool === "highlighter" ? this.tool : undefined;
+    if (this.liveBrush === "highlighter") this.startMarker();
     this.watchedAt = 0;
     this.latencies = [];
     this.unpainted = [];
     const first = this.sample(event);
     this.live.push(first);
-    this.dot(first, this.liveColor);
+    this.dot(first, this.liveColor, this.liveBrush, this.marker ?? this.ctx);
     this.mark(first);
     if (this.watching) watch(`start pointer=${event.pointerType}`);
   };
@@ -368,7 +380,7 @@ export class Paper {
       const point = this.sample(sample);
       const previous = this.live[this.live.length - 1];
       this.live.push(point);
-      this.segment(previous, point, this.liveColor);
+      this.segment(previous, point, this.liveColor, this.liveBrush, this.marker ?? this.ctx);
       this.mark(point);
     }
     if (this.watching) {
@@ -415,18 +427,28 @@ export class Paper {
     }
     let stroke: Stroke = { points, color: this.liveColor };
     let grouped: ArrowGroup | null = null;
-    if (this.shapeMode && (this.shape === "auto" || this.shape === "arrow")) {
-      const previous = this.ops.strokes.slice(-2).map((item) => item.points);
+    if (!this.liveBrush && this.shapeMode && (this.shape === "auto" || this.shape === "arrow")) {
+      const recent = this.ops.strokes.slice(-2);
+      const previous = recent
+        .slice(recent.map((item) => !!item.brush).lastIndexOf(true) + 1)
+        .map((item) => item.points);
       grouped = recognizeArrowGroup(previous, points);
     }
     if (grouped) {
       stroke = { points: grouped.points, color: this.liveColor };
       this.onShape?.("arrow");
-    } else if (this.shapeMode) {
+    } else if (!this.liveBrush && this.shapeMode) {
       const result = recognizeShape(points, this.shape);
       if (result) stroke = { points: result.points, color: this.liveColor };
       this.onShape?.(result?.kind ?? null);
     }
+    if (this.liveBrush) {
+      stroke.brush = this.liveBrush;
+      this.page.format = "folio.page/4";
+      this.page.version = 4;
+    }
+    this.marker?.canvas.remove();
+    this.marker = null;
     this.live = null;
     this.anchor = null;
     this.pending = [];
@@ -517,7 +539,7 @@ export class Paper {
         time_us: previous.time_us + Math.round((span * (index + 1)) / (pending.length + 1)),
       };
       live.push(intermediate);
-      this.segment(last, intermediate, this.liveColor);
+      this.segment(last, intermediate, this.liveColor, this.liveBrush, this.marker ?? this.ctx);
       last = intermediate;
     });
   }
@@ -556,36 +578,87 @@ export class Paper {
   private draw(): void {
     paintPaper(this.ctx, this.page.width, this.page.height, this.paper);
     for (const stroke of this.page.strokes) this.stroke(stroke);
-    if (this.live) this.stroke({ points: this.live, color: this.liveColor });
+    if (this.live && !this.marker)
+      this.stroke({ points: this.live, color: this.liveColor, brush: this.liveBrush });
+  }
+
+  // Apply opacity to the whole preview so overlapping samples do not darken it.
+  private startMarker() {
+    const layer = document.createElement("canvas");
+    layer.width = this.canvas.width;
+    layer.height = this.canvas.height;
+    layer.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0.35";
+    const ctx = layer.getContext("2d");
+    if (!ctx || !this.canvas.parentElement) return;
+    ctx.setTransform(
+      this.canvas.width / this.page.width,
+      0,
+      0,
+      this.canvas.height / this.page.height,
+      0,
+      0,
+    );
+    this.canvas.after(layer);
+    this.marker = ctx;
   }
 
   private stroke(stroke: Stroke): void {
     if (stroke.points.length === 0) return;
     const color = stroke.color || DEFAULT_INK;
-    this.dot(stroke.points[0], color);
+    if (stroke.brush === "highlighter") {
+      const ctx = this.ctx;
+      const first = stroke.points[0];
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 18;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y);
+      for (const point of stroke.points) ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    this.dot(stroke.points[0], color, stroke.brush, this.ctx);
     for (let index = 1; index < stroke.points.length; index += 1) {
-      this.segment(stroke.points[index - 1], stroke.points[index], color);
+      this.segment(stroke.points[index - 1], stroke.points[index], color, stroke.brush, this.ctx);
     }
   }
 
-  private dot(point: Point, color: string): void {
-    this.ctx.fillStyle = color;
-    this.ctx.beginPath();
-    this.ctx.arc(point.x, point.y, this.width(point) / 2, 0, Math.PI * 2);
-    this.ctx.fill();
+  private dot(
+    point: Point,
+    color: string,
+    brush: Stroke["brush"],
+    ctx: CanvasRenderingContext2D,
+  ): void {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, this.width(point, point, brush) / 2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  private segment(from: Point, to: Point, color: string): void {
-    this.ctx.strokeStyle = color;
-    this.ctx.lineCap = "round";
-    this.ctx.lineWidth = this.width(from, to);
-    this.ctx.beginPath();
-    this.ctx.moveTo(from.x, from.y);
-    this.ctx.lineTo(to.x, to.y);
-    this.ctx.stroke();
+  private segment(
+    from: Point,
+    to: Point,
+    color: string,
+    brush: Stroke["brush"],
+    ctx: CanvasRenderingContext2D,
+  ): void {
+    ctx.strokeStyle = color;
+    ctx.lineCap = "round";
+    ctx.lineWidth = this.width(from, to, brush);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
   }
 
-  private width(from: Point, to = from): number {
+  private width(from: Point, to: Point, brush: Stroke["brush"]): number {
+    if (brush === "highlighter") return 18;
+    if (brush === "pencil") return 0.6 + 1.8 * ((from.pressure + to.pressure) / 2);
     return PEN_WIDTH * (1 + 3 * ((from.pressure + to.pressure) / 2));
   }
 }

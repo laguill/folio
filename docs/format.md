@@ -1,6 +1,6 @@
-# Page format, versions 2 and 3
+# Page format, versions 2 to 4
 
-Pages with sticky notes use `format: "folio.page/3"`, `version: 3`. All v2 ink rules
+Pages with sticky notes use at least `format: "folio.page/3"`, `version: 3`. All v2 ink rules
 below still apply. `notes` is an array in stacking order (absent means empty). Each
 entry has a unique nonempty string `id`, finite nonnegative `x` and `y` in page
 pixels at 100%, plain Unicode `text` and a `#RRGGBB` background `color`. The anchor
@@ -43,20 +43,24 @@ refuses to reopen.
 | `folio.page/1` | `1` | Points only; every stroke renders in the default `#1b1725` ink. |
 | `folio.page/2` | `2` | Adds a validated `color` to each stroke. |
 | `folio.page/3` | `3` | Adds editable sticky notes. |
+| `folio.page/4` | `4` | Adds a stroke brush and retains optional sticky notes. |
 
-The reader accepts all three pairs and normalizes version 1 to version 2 in memory.
-Adding a note upgrades the page to version 3. Removing all notes keeps that header.
+The reader accepts all four pairs and normalizes version 1 to version 2 in memory.
+Adding a note requires at least v3. A pencil or highlighter stroke upgrades the page to v4.
+Removing strokes or notes never downgrades the header. The optional v4 stroke field `brush`
+is `pencil` (width 0.6 + 1.8 × pressure) or `highlighter` (width 18 page pixels, opacity
+0.35 applied once to the whole stroke). Omission means pen. The eraser edits existing strokes.
 
 ## Top level
 
 | Field | Type | Meaning |
 |---|---|---|
-| `format` | string | One of the three formats above. |
+| `format` | string | One of the four formats above. |
 | `version` | integer | Must match the format suffix. Unknown values are refused. |
 | `width` | number | Page width in CSS pixels at 100% zoom. Positive and finite. |
 | `height` | number | Page height in CSS pixels at 100% zoom. Positive and finite. |
 | `strokes` | array | Strokes in drawing order. May be empty. |
-| `notes` | array | Sticky notes in version 3. Omitted if empty. |
+| `notes` | array | Sticky notes since version 3. Omitted if empty. |
 
 ## Strokes and points
 
@@ -122,7 +126,7 @@ A reader MUST:
    `[0, 1]`, a stroke colour that is not `#RRGGBB`, or a `time_us` that decreases anywhere in the
    page, including between two strokes;
 4. give a version 1 stroke without a colour the default `#1b1725` ink, and write version 2
-   or 3 when the page is saved;
+   or later when the page is saved;
 5. ignore fields it does not know, so an additive field does not break older readers;
 6. never overwrite a file it could not read.
 

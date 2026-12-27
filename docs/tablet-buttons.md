@@ -40,15 +40,15 @@ Every known Deco LW button ships with an action, visible and editable in the app
 | Button | evdev code | Event id | Default action |
 |---|---|---|---|
 | Tablet key 1 | `BTN_0` | `0x100` | Undo |
-| Tablet key 2 | `BTN_1` | `0x101` | Pen |
-| Tablet key 3 | `BTN_2` | `0x102` | Eraser |
+| Tablet key 2 | `BTN_1` | `0x101` | Next tool |
+| Tablet key 3 | `BTN_2` | `0x102` | Next colour |
 | Tablet key 4 | `BTN_3` | `0x103` | Toggle shapes |
 | Tablet key 5 | `BTN_4` | `0x104` | Paper only |
 | Tablet key 6 | `BTN_5` | `0x105` | Save |
 | Tablet key 7 | `BTN_6` | `0x106` | Open |
 | Tablet key 8 | `BTN_7` | `0x107` | Annotate screen |
 | Stylus button 1 | `BTN_STYLUS` | `0x14b` | Erase while held |
-| Stylus button 2 | `BTN_STYLUS2` | `0x14c` | Erase while held |
+| Stylus button 2 | `BTN_STYLUS2` | `0x14c` | Radial menu |
 
 The physical order of the express keys is assumed to follow `BTN_0`..`BTN_7`; pressing a key while
 the Tablet buttons panel is open highlights the row it reports, so any difference is visible and can
@@ -65,7 +65,7 @@ be corrected in one selection.
 An unknown button code pressed while the panel is open is appended to the list as
 `Button 0x…` and can be assigned like the known ones. **Reset defaults** restores the table above.
 The **Notebook preset** keeps keys 1 to 4, assigns zoom in, zoom out, reset zoom and save to
-keys 5 through 8, and assigns temporary erasing and sticky note creation to stylus buttons 1 and 2.
+keys 5 through 8, and assigns temporary erasing and the radial menu to stylus buttons 1 and 2.
 This preset is opt-in. Applying it replaces all ten known assignments, keeping extra detected keys.
 Hover over the palette tools to see their assigned buttons. The notebook ignores presses when its
 window is unfocused and releases held actions on focus loss.
@@ -77,6 +77,11 @@ window is unfocused and releases held actions on focus loss.
 | Unassigned | Nothing |
 | Undo | Undo the last gesture |
 | Pen | Select the pen tool |
+| Radial menu | Open at the pointer. Tap an action, or dismiss with a second press, Escape, the centre or an outside click. |
+| Next colour | Cycle through ink, red, orange, yellow, green, blue, violet and pink. A custom colour returns to ink. The colour button in the ring keeps it open for repeated taps. |
+| Next tool | Cycle highlighter, eraser, pen, pencil, then highlighter again. The initial tool is pen. |
+| Highlighter | Apply a broad translucent stroke in the selected colour |
+| Pencil | Draw a fine pressure-sensitive stroke |
 | Eraser | Select the eraser tool |
 | Erase while held | Temporary eraser while the button is down, then the previous tool returns |
 | Add sticky note | Create and focus a sticky note on the visible page |

@@ -28,8 +28,8 @@ node SHALL NOT stop the pen reader.
 ### Requirement: Every known button has a default action
 
 The app SHALL ship a default assignment for `BTN_STYLUS`, `BTN_STYLUS2` and `BTN_0`..`BTN_7`, each
-mapping to a non-none action from the catalog. The two stylus buttons SHALL default to erase while
-held. Saved assignments SHALL override the defaults and persist in local storage.
+mapping to a non-none action from the catalog. The stylus buttons SHALL default to erase while
+held and radial menu respectively. Saved assignments SHALL override the defaults and persist in local storage.
 
 #### Scenario: Fresh profile
 - **WHEN** no assignment is stored
@@ -58,7 +58,7 @@ the panel is open SHALL highlight that button's row and SHALL NOT execute its ac
 The panel SHALL offer sticky note creation and all three zoom actions on both devices, preserve existing assignments until explicitly changed and offer a Notebook preset.
 
 #### Scenario: Write with the Notebook preset
-- **WHEN** the user applies Notebook, closes the panel and presses pad key 5 then stylus button 2
+- **WHEN** the user applies Notebook, closes the panel, presses pad key 5 then stylus button 2 and chooses Sticky note
 - **THEN** the page zooms in once and a sticky note appears without erasing any ink
 
 ### Requirement: Temporary erasing follows the assigned action

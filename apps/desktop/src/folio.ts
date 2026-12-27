@@ -15,6 +15,7 @@ export type Point = {
 
 export type Stroke = {
   points: Point[];
+  brush?: "highlighter" | "pencil";
   /** `#RRGGBB`, persisted in page format version 2. */
   color: string;
 };

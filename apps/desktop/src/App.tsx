@@ -1,6 +1,7 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RadialMenu } from "./components/radial-menu";
 import { newNote, Sticky } from "./components/sticky";
 import { TabletPanel } from "./components/tablet-panel";
 import { BackgroundBeams } from "./components/ui/background-beams";
@@ -60,10 +61,12 @@ import {
   writeTabletBindings,
 } from "./tablet-buttons";
 
+const TOOL_ORDER: readonly Tool[] = ["highlighter", "eraser", "pen", "pencil"];
 const COLORS = [
   { id: "ink", value: "#1b1725" },
   { id: "red", value: "#dc2626" },
   { id: "orange", value: "#ea580c" },
+  { id: "yellow", value: "#facc15" },
   { id: "green", value: "#15803d" },
   { id: "blue", value: "#2563eb" },
   { id: "violet", value: "#7c3aed" },
@@ -108,6 +111,12 @@ export function App() {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
+  const activeTool = useRef<Tool>("pen");
+  const activeColor = useRef(DEFAULT_INK);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const [radial, setRadial] = useState<{ x: number; y: number } | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const feedbackTimer = useRef<number | undefined>(undefined);
   const [bare, setBare] = useState(false);
   const [dirty, setDirty] = useState(false);
   const revision = useRef(0);
@@ -184,7 +193,13 @@ export function App() {
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | null = null;
+    const track = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") pointer.current = { x: event.clientX, y: event.clientY };
+    };
+    window.addEventListener("pointermove", track, true);
+    window.addEventListener("pointerdown", track, true);
     const release = () => {
+      setRadial(null);
       clearEraseHolds();
       paperRef.current?.clearStylusButtons();
     };
@@ -216,6 +231,9 @@ export function App() {
       .catch(() => {});
     return () => {
       active = false;
+      window.removeEventListener("pointermove", track, true);
+      window.removeEventListener("pointerdown", track, true);
+      window.clearTimeout(feedbackTimer.current);
       unlisten?.();
       window.removeEventListener("blur", release);
       release();
@@ -261,6 +279,11 @@ export function App() {
   }
 
   function chooseTool(next: Tool) {
+    activeTool.current = next;
+    if (next !== "pen" && shapeMode) {
+      setShapeMode(false);
+      paperRef.current?.setShapeMode(false);
+    }
     setTool(next);
     paperRef.current?.setTool(next);
   }
@@ -316,6 +339,7 @@ export function App() {
   }
 
   function chooseColor(value: string) {
+    activeColor.current = value;
     setColor(value);
     paperRef.current?.setColor(value);
   }
@@ -461,8 +485,38 @@ export function App() {
     clearEraseHolds();
   }
 
+  function showFeedback(text: string) {
+    window.clearTimeout(feedbackTimer.current);
+    setFeedback(text);
+    feedbackTimer.current = window.setTimeout(() => setFeedback(""), 900);
+  }
+
   function runTabletAction(action: TabletAction) {
+    if (action === "radial") {
+      setSettingsOpen(false);
+      setFeedback("");
+      setRadial((current) =>
+        current
+          ? null
+          : (pointer.current ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 }),
+      );
+      return;
+    }
+    if (action !== "cycleColor" && action !== "cycleTool" && action !== "none") setRadial(null);
     switch (action) {
+      case "cycleTool": {
+        const next = TOOL_ORDER[(TOOL_ORDER.indexOf(activeTool.current) + 1) % TOOL_ORDER.length];
+        chooseTool(next);
+        showFeedback(t(`palette.${next}`));
+        break;
+      }
+      case "cycleColor": {
+        const index = COLORS.findIndex((swatch) => swatch.value === activeColor.current);
+        const next = COLORS[(index + 1) % COLORS.length];
+        chooseColor(next.value);
+        showFeedback(t(`colors.${next.id}`));
+        break;
+      }
       case "note":
         addNote();
         break;
@@ -479,10 +533,10 @@ export function App() {
         undo();
         break;
       case "pen":
-        chooseTool("pen");
-        break;
+      case "highlighter":
+      case "pencil":
       case "eraser":
-        chooseTool("eraser");
+        chooseTool(action);
         break;
       case "focus":
         toggleBare();
@@ -547,7 +601,7 @@ export function App() {
       { hotkey: "P", callback: () => chooseTool("pen") },
       { hotkey: "E", callback: () => chooseTool("eraser") },
     ],
-    { preventDefault: true, enabled: !tabletPanelOpen },
+    { preventDefault: true, enabled: !tabletPanelOpen && !radial },
   );
 
   const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
@@ -558,6 +612,22 @@ export function App() {
 
   return (
     <main className={bare ? "app app--bare" : "app"}>
+      {radial && (
+        <RadialMenu
+          at={radial}
+          tool={tool}
+          color={color}
+          shapes={shapeMode}
+          select={runTabletAction}
+          close={() => setRadial(null)}
+        />
+      )}
+      {feedback && !radial && (
+        <div className="tool-feedback" aria-live="polite">
+          <span className="radial-swatch" style={{ backgroundColor: color }} />
+          {feedback}
+        </div>
+      )}
       <header className="bar">
         <BackgroundBeams />
         <div className="brand">
@@ -829,6 +899,34 @@ export function App() {
         }}
       >
         <nav className="palette" aria-label={t("palette.label")}>
+          <button
+            type="button"
+            className="cycle-color"
+            onClick={() => runTabletAction("cycleColor")}
+            title={hint("cycleColor", t("tablet.actions.cycleColor"))}
+            aria-label={t("tablet.actions.cycleColor")}
+          >
+            <span className="radial-swatch" style={{ backgroundColor: color }} />
+            {t("palette.colors")} ↻
+          </button>
+          <button
+            type="button"
+            onClick={() => runTabletAction("cycleTool")}
+            title={hint("cycleTool", t("tablet.actions.cycleTool"))}
+          >
+            {t("tablet.actions.cycleTool")} ↻
+          </button>
+          {(["highlighter", "pencil"] as const).map((item) => (
+            <button
+              type="button"
+              key={item}
+              aria-pressed={tool === item}
+              title={hint(item, t(`palette.${item}`))}
+              onClick={() => chooseTool(item)}
+            >
+              {t(`palette.${item}`)}
+            </button>
+          ))}
           <button
             type="button"
             aria-pressed={tool === "pen"}

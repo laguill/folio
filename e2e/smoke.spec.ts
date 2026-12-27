@@ -35,8 +35,39 @@ test("pad and stylus assignments listen in the panel and act once after closing"
   await expect(panel).toBeVisible();
   await press(260);
   await expect(page.getByRole("button", { name: "125%" })).toBeVisible();
+  await page.mouse.move(600, 380);
   await press(332);
+  const ring = page.getByRole("dialog", { name: "Radial menu" });
+  await expect(ring).toBeVisible();
+  const bounds = await ring.boundingBox();
+  if (!bounds) throw new Error("Missing radial menu");
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(600, 0);
+  expect(bounds.y + bounds.height / 2).toBeCloseTo(380, 0);
+  await ring.getByRole("button", { name: "Add sticky note" }).click();
+  await expect(ring).toHaveCount(0);
   await expect(page.locator("textarea")).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await press(332);
+  await expect(ring).toBeInViewport({ ratio: 0.99 });
+  await ring.getByRole("button", { name: "Pencil" }).click();
+  for (const name of ["Highlighter", "Eraser", "Pen", "Pencil"]) {
+    await press(257);
+    await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+  for (const name of ["Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Pink", "Ink"]) {
+    await press(258);
+    await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+  await press(332);
+  await expect(ring).toBeVisible();
+  await press(332);
+  await expect(ring).toHaveCount(0);
   await press(262);
   await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
   await panel.click();
@@ -45,6 +76,30 @@ test("pad and stylus assignments listen in the panel and act once after closing"
   await press(332);
   await expect(page.getByRole("button", { name: "80%" })).toBeVisible();
   await expect(page.locator("textarea")).toHaveCount(1);
+});
+
+test("one highlighter stroke stays translucent when retracing the same area", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Highlighter", exact: true }).click();
+  await page.getByRole("button", { name: "Red", exact: true }).click();
+  const sheet = page.getByLabel("Ink page");
+  const rect = await sheet.boundingBox();
+  if (!rect) throw new Error("Missing paper");
+  const pixel = () =>
+    sheet.evaluate((canvas) => {
+      const ctx = (canvas as HTMLCanvasElement).getContext("2d");
+      return Array.from(ctx?.getImageData(100, 80, 1, 1).data ?? []);
+    });
+  const original = await pixel();
+  await page.mouse.move(rect.x + 40, rect.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 150, rect.y + 80, { steps: 10 });
+  await page.mouse.move(rect.x + 45, rect.y + 80, { steps: 10 });
+  await page.mouse.up();
+  const marked = await pixel();
+  expect(Math.abs(marked[1] - (original[1] * 0.65 + 0x26 * 0.35))).toBeLessThan(3);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  expect(await pixel()).toEqual(original);
 });
 
 test("the drawing tools load and shape mode is optional", async ({ page }) => {

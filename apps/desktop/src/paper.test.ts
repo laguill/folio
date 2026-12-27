@@ -141,6 +141,39 @@ describe("Paper tools", () => {
     paper.destroy();
   });
 
+  it("preserves pencil and marker styles across notes, reload and partial erasing", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    paper.setTool("highlighter");
+    draw(canvas, [
+      [20, 50],
+      [220, 50],
+    ]);
+    paper.setTool("pencil");
+    draw(canvas, [
+      [20, 90],
+      [220, 90],
+    ]);
+    paper.updateNotes([{ id: "a", x: 0, y: 0, text: "check", color: "#fff1a8" }]);
+    const saved = paper.toPage();
+    expect(saved).toMatchObject({ format: "folio.page/4", version: 4 });
+    paper.setPage(saved);
+    paper.setTool("eraser");
+    draw(canvas, [
+      [120, 20],
+      [120, 120],
+    ]);
+    expect(paper.toPage().strokes.map((item) => item.brush)).toEqual([
+      "highlighter",
+      "highlighter",
+      "pencil",
+      "pencil",
+    ]);
+    paper.undo();
+    expect(paper.toPage()).toEqual(saved);
+    paper.destroy();
+  });
+
   it("stores the selected colour on the stroke", () => {
     const canvas = canvasWithSize();
     const paper = new Paper(canvas);

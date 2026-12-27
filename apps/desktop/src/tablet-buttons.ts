@@ -3,6 +3,11 @@ export type TabletAction =
   | "none"
   | "undo"
   | "pen"
+  | "highlighter"
+  | "pencil"
+  | "radial"
+  | "cycleColor"
+  | "cycleTool"
   | "eraser"
   | "eraseHold"
   | "note"
@@ -19,6 +24,11 @@ export const TABLET_ACTIONS: readonly TabletAction[] = [
   "none",
   "undo",
   "pen",
+  "highlighter",
+  "pencil",
+  "radial",
+  "cycleColor",
+  "cycleTool",
   "eraser",
   "eraseHold",
   "note",
@@ -52,15 +62,15 @@ export type TabletBindings = Record<string, TabletAction>;
 /** Every known Deco LW button starts with an action, editable in the Tablet buttons panel. */
 export const DEFAULT_TABLET_BINDINGS: TabletBindings = {
   [tabletButtonId(0x100)]: "undo",
-  [tabletButtonId(0x101)]: "pen",
-  [tabletButtonId(0x102)]: "eraser",
+  [tabletButtonId(0x101)]: "cycleTool",
+  [tabletButtonId(0x102)]: "cycleColor",
   [tabletButtonId(0x103)]: "shapes",
   [tabletButtonId(0x104)]: "focus",
   [tabletButtonId(0x105)]: "save",
   [tabletButtonId(0x106)]: "open",
   [tabletButtonId(0x107)]: "annotate",
   [tabletButtonId(0x14b)]: "eraseHold",
-  [tabletButtonId(0x14c)]: "eraseHold",
+  [tabletButtonId(0x14c)]: "radial",
 };
 
 export const NOTEBOOK_BINDINGS: TabletBindings = {
@@ -69,7 +79,6 @@ export const NOTEBOOK_BINDINGS: TabletBindings = {
   [tabletButtonId(0x105)]: "zoomOut",
   [tabletButtonId(0x106)]: "resetZoom",
   [tabletButtonId(0x107)]: "save",
-  [tabletButtonId(0x14c)]: "note",
 };
 
 export function isTabletAction(value: unknown): value is TabletAction {
