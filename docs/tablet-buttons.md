@@ -56,14 +56,19 @@ be corrected in one selection.
 
 ## Reassign a button
 
-1. Open **Tablet buttons** in the toolbar.
-2. Press a button on the tablet: its row highlights. While the panel is open, presses only identify
+1. Open **Tablet and stylus** directly in the drawing toolbar.
+2. Press a button on the tablet or stylus: its row highlights. While the panel is open, presses only identify
    the button and never run its action.
 3. Pick an action in the row's list. The change is saved immediately in local storage under
    `folio.tablet.buttons`.
 
 An unknown button code pressed while the panel is open is appended to the list as
 `Button 0x…` and can be assigned like the known ones. **Reset defaults** restores the table above.
+The **Notebook preset** keeps keys 1 to 4, assigns zoom in, zoom out, reset zoom and save to
+keys 5 through 8, and assigns temporary erasing and sticky note creation to stylus buttons 1 and 2.
+This preset is opt-in. Applying it replaces all ten known assignments, keeping extra detected keys.
+Hover over the palette tools to see their assigned buttons. The notebook ignores presses when its
+window is unfocused and releases held actions on focus loss.
 
 ## Actions
 
@@ -74,6 +79,9 @@ An unknown button code pressed while the panel is open is appended to the list a
 | Pen | Select the pen tool |
 | Eraser | Select the eraser tool |
 | Erase while held | Temporary eraser while the button is down, then the previous tool returns |
+| Add sticky note | Create and focus a sticky note on the visible page |
+| Zoom in / Zoom out | Multiply or divide magnification by 1.25, between 25% and 400% |
+| Reset zoom | Return to 100% |
 | Paper only | Toggle the bars; Escape brings them back |
 | Toggle shapes | Toggle freehand shape cleanup on pen-up |
 | Save | Save the page (`Ctrl+S`) |

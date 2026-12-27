@@ -2,6 +2,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { newNote, Sticky } from "./components/sticky";
+import { TabletPanel } from "./components/tablet-panel";
 import { BackgroundBeams } from "./components/ui/background-beams";
 import { HoverBorderGradient } from "./components/ui/hover-border-gradient";
 import { UpdateCard } from "./components/update-card";
@@ -49,10 +50,9 @@ import {
   actionForButton,
   clearEraseHold,
   clearEraseHolds,
-  DEFAULT_TABLET_BINDINGS,
   readTabletBindings,
+  STYLUS_BUTTON_CODES,
   setEraseHold,
-  TABLET_ACTIONS,
   type TabletAction,
   type TabletBindings,
   tabletButtonCodes,
@@ -120,6 +120,7 @@ export function App() {
   const [pressure, setPressure] = useState<PressureSettings>(readPressureSettings());
   const [tabletBindings, setTabletBindings] = useState<TabletBindings>(readTabletBindings);
   const [tabletPanelOpen, setTabletPanelOpen] = useState(false);
+  const [bindingsSaved, setBindingsSaved] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tabletDetected, setTabletDetected] = useState<number[]>([]);
   const [lastTabletButton, setLastTabletButton] = useState<number | null>(null);
@@ -152,6 +153,7 @@ export function App() {
     paper.setPaperStyle(readPaperStyle());
     paper.setPageSize(readPageSize());
     paper.setPressureSettings(readPressureSettings());
+    paper.setBindings(tabletBindingsRef.current);
     paperRef.current = paper;
     void watchEnabled().then((enabled) => {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
@@ -182,17 +184,30 @@ export function App() {
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | null = null;
+    const release = () => {
+      clearEraseHolds();
+      paperRef.current?.clearStylusButtons();
+    };
+    window.addEventListener("blur", release);
     void onTabletButton((button) => {
+      if (!active) return;
+      const stylus = STYLUS_BUTTON_CODES.some((code) => code === button.code);
+      if (!button.pressed) {
+        clearEraseHold(button.code);
+        if (stylus) paperRef.current?.stylusButton(button.code, false);
+        return;
+      }
+      if (!document.hasFocus()) return;
       setLastTabletButton(button.code);
       setTabletDetected((codes) => (codes.includes(button.code) ? codes : [...codes, button.code]));
-      if (!button.pressed) clearEraseHold(button.code);
       if (tabletPanelOpenRef.current) return;
+      if (stylus) paperRef.current?.stylusButton(button.code, true);
       const action = actionForButton(tabletBindingsRef.current, button.code);
       if (action === "eraseHold") {
         setEraseHold(button.code, button.pressed);
         return;
       }
-      if (button.pressed) runTabletActionRef.current(action);
+      runTabletActionRef.current(action);
     })
       .then((stop) => {
         if (active) unlisten = stop;
@@ -202,7 +217,8 @@ export function App() {
     return () => {
       active = false;
       unlisten?.();
-      clearEraseHolds();
+      window.removeEventListener("blur", release);
+      release();
     };
   }, []);
 
@@ -432,26 +448,33 @@ export function App() {
 
   function toggleTabletPanel() {
     setSettingsOpen(false);
-    if (!tabletPanelOpen) clearEraseHolds();
+    setLastTabletButton(null);
+    clearEraseHolds();
+    paperRef.current?.clearStylusButtons();
     setTabletPanelOpen(!tabletPanelOpen);
   }
 
-  function assignTabletButton(code: number, action: TabletAction) {
-    const next = { ...tabletBindings, [tabletButtonId(code)]: action };
+  function applyBindings(next: TabletBindings) {
     setTabletBindings(next);
-    writeTabletBindings(next);
-    if (action !== "eraseHold") clearEraseHold(code);
-  }
-
-  function resetTabletButtons() {
-    const next = { ...DEFAULT_TABLET_BINDINGS };
-    setTabletBindings(next);
-    writeTabletBindings(next);
+    paperRef.current?.setBindings(next);
+    setBindingsSaved(writeTabletBindings(next));
     clearEraseHolds();
   }
 
   function runTabletAction(action: TabletAction) {
     switch (action) {
+      case "note":
+        addNote();
+        break;
+      case "zoomIn":
+        paperRef.current?.setZoom(zoom * 1.25);
+        break;
+      case "zoomOut":
+        paperRef.current?.setZoom(zoom / 1.25);
+        break;
+      case "resetZoom":
+        paperRef.current?.setZoom(1);
+        break;
       case "undo":
         undo();
         break;
@@ -492,6 +515,21 @@ export function App() {
     return t("tablet.buttons.unknown", { code: tabletButtonId(code) });
   }
 
+  const buttonCodes = tabletButtonCodes([
+    ...tabletDetected,
+    ...Object.keys(tabletBindings)
+      .filter((id) => /^0x[0-9a-f]+$/.test(id))
+      .map(Number),
+  ]);
+  function hint(action: TabletAction, text: string) {
+    return [
+      text,
+      ...buttonCodes
+        .filter((code) => actionForButton(tabletBindings, code) === action)
+        .map(tabletButtonLabel),
+    ].join(" · ");
+  }
+
   useHotkeys(
     [
       { hotkey: "Mod+S", callback: () => void save() },
@@ -509,7 +547,7 @@ export function App() {
       { hotkey: "P", callback: () => chooseTool("pen") },
       { hotkey: "E", callback: () => chooseTool("eraser") },
     ],
-    { preventDefault: true },
+    { preventDefault: true, enabled: !tabletPanelOpen },
   );
 
   const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
@@ -689,6 +727,15 @@ export function App() {
         </div>
         <button
           type="button"
+          aria-haspopup="dialog"
+          aria-expanded={tabletPanelOpen}
+          onClick={toggleTabletPanel}
+          title={t("tablet.openHint")}
+        >
+          {t("tablet.open")}
+        </button>
+        <button
+          type="button"
           className="settings-toggle"
           aria-expanded={settingsOpen}
           onClick={() => {
@@ -731,16 +778,6 @@ export function App() {
                 ))}
               </select>
             </div>
-            <div className="tool-group">
-              <button
-                type="button"
-                aria-expanded={tabletPanelOpen}
-                onClick={toggleTabletPanel}
-                title={t("tablet.openHint")}
-              >
-                {t("tablet.open")}
-              </button>
-            </div>
             <div className="tool-group folders">
               <button
                 type="button"
@@ -766,55 +803,15 @@ export function App() {
         )}
       </div>
       {tabletPanelOpen && (
-        <section className="tablet-panel" aria-label={t("tablet.title")}>
-          <div className="tablet-panel__head">
-            <div>
-              <h2 className="tablet-panel__title">{t("tablet.title")}</h2>
-              <p className="tablet-panel__hint">{t("tablet.hint")}</p>
-            </div>
-            <button type="button" onClick={() => setTabletPanelOpen(false)}>
-              {t("tablet.close")}
-            </button>
-          </div>
-          <ul className="tablet-panel__list">
-            {tabletButtonCodes(tabletDetected).map((code) => {
-              const label = tabletButtonLabel(code);
-              return (
-                <li
-                  key={code}
-                  className="tablet-panel__row"
-                  data-pressed={lastTabletButton === code}
-                >
-                  <span className="tablet-panel__name">{label}</span>
-                  <span className="tablet-panel__code">{tabletButtonId(code)}</span>
-                  <select
-                    aria-label={label}
-                    value={actionForButton(tabletBindings, code)}
-                    onChange={(event) =>
-                      assignTabletButton(code, event.target.value as TabletAction)
-                    }
-                  >
-                    {TABLET_ACTIONS.map((action) => (
-                      <option key={action} value={action}>
-                        {t(`tablet.actions.${action}`)}
-                      </option>
-                    ))}
-                  </select>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="tablet-panel__foot">
-            <span className="tablet-panel__last">
-              {lastTabletButton === null
-                ? t("tablet.pressedHint")
-                : t("tablet.lastPressed", { button: tabletButtonLabel(lastTabletButton) })}
-            </span>
-            <button type="button" onClick={resetTabletButtons}>
-              {t("tablet.reset")}
-            </button>
-          </div>
-        </section>
+        <TabletPanel
+          codes={buttonCodes}
+          bindings={tabletBindings}
+          last={lastTabletButton}
+          label={tabletButtonLabel}
+          apply={applyBindings}
+          saved={bindingsSaved}
+          close={() => setTabletPanelOpen(false)}
+        />
       )}
       {update && (
         <UpdateCard
@@ -835,7 +832,7 @@ export function App() {
           <button
             type="button"
             aria-pressed={tool === "pen"}
-            title={t("palette.penHint")}
+            title={hint("pen", t("palette.penHint"))}
             onClick={() => chooseTool("pen")}
           >
             {t("palette.pen")}
@@ -843,40 +840,50 @@ export function App() {
           <button
             type="button"
             aria-pressed={tool === "eraser"}
-            title={t("palette.eraserHint")}
+            title={hint("eraser", t("palette.eraserHint"))}
             onClick={() => chooseTool("eraser")}
           >
             {t("palette.eraser")}
           </button>
-          <button type="button" className="add-note" onClick={addNote}>
+          <button
+            type="button"
+            className="add-note"
+            title={hint("note", t("palette.note"))}
+            onClick={addNote}
+          >
             {t("palette.note")}
           </button>
-          <button type="button" onClick={undo} disabled={!canUndo} title={t("palette.undoHint")}>
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            title={hint("undo", t("palette.undoHint"))}
+          >
             {t("palette.undo")}
           </button>
           <div className="zoom">
             <button
               type="button"
               aria-label={t("palette.zoomOut")}
-              title={t("palette.zoomOut")}
+              title={hint("zoomOut", t("palette.zoomOut"))}
               disabled={zoom <= 0.25}
-              onClick={() => paperRef.current?.setZoom(zoom / 1.25)}
+              onClick={() => runTabletAction("zoomOut")}
             >
               −
             </button>
             <button
               type="button"
-              title={t("palette.reset")}
-              onClick={() => paperRef.current?.setZoom(1)}
+              title={hint("resetZoom", t("palette.reset"))}
+              onClick={() => runTabletAction("resetZoom")}
             >
               {Math.round(zoom * 100)}%
             </button>
             <button
               type="button"
               aria-label={t("palette.zoomIn")}
-              title={t("palette.zoomIn")}
+              title={hint("zoomIn", t("palette.zoomIn"))}
               disabled={zoom >= 4}
-              onClick={() => paperRef.current?.setZoom(zoom * 1.25)}
+              onClick={() => runTabletAction("zoomIn")}
             >
               +
             </button>

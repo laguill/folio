@@ -293,6 +293,27 @@ describe("Paper tools", () => {
     paper.destroy();
   });
 
+  it("ignores a remapped stylus press echoed by WebKit as a mouse button", () => {
+    const canvas = canvasWithSize();
+    const paper = new Paper(canvas);
+    draw(canvas, [
+      [10, 10],
+      [100, 100],
+    ]);
+    const before = paper.toPage();
+    paper.setBindings({ "0x14c": "note" });
+    paper.stylusButton(332, true);
+    canvas.dispatchEvent(
+      pointer("pointerdown", 50, 50, 100, { button: 2, buttons: 2, pointerType: "mouse" }),
+    );
+    canvas.dispatchEvent(
+      pointer("pointerup", 50, 50, 101, { button: 2, buttons: 0, pointerType: "mouse" }),
+    );
+    paper.stylusButton(332, false);
+    expect(paper.toPage()).toEqual(before);
+    paper.destroy();
+  });
+
   it("erases temporarily while an eraseHold tablet button is down", () => {
     const canvas = canvasWithSize();
     const paper = new Paper(canvas);

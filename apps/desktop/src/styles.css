@@ -591,17 +591,39 @@ button:hover:not(:disabled) {
   color: var(--folio-muted);
 }
 
-.tablet-panel__list {
-  display: grid;
-  gap: 0.35rem;
+.tablet-panel {
+  inset: 0;
+  margin: auto;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  color: var(--folio-ink);
+}
+.tablet-panel::backdrop {
+  background: #07051099;
+}
+.tablet-panel__groups {
+  overflow: auto;
+  min-height: 7rem;
+}
+.tablet-panel fieldset {
+  min-width: 0;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 0.4rem 0;
+  border: 0;
+}
+.tablet-panel legend {
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--folio-violet-400);
+}
+.tablet-panel select {
+  min-width: 0;
+  width: 100%;
 }
 
 .tablet-panel__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   align-items: center;
   gap: 0.5rem;
   padding: 0.25rem 0.4rem;
@@ -621,12 +643,6 @@ button:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-.tablet-panel__code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.72rem;
-  color: var(--folio-muted);
-}
-
 .tablet-panel__foot {
   display: flex;
   align-items: center;
@@ -635,11 +651,11 @@ button:hover:not(:disabled) {
 }
 
 .tablet-panel__last {
-  overflow: hidden;
+  padding: 0.5rem;
+  background: #8b5cf61a;
+  border-radius: 0.5rem;
   font-size: 0.78rem;
-  color: var(--folio-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--folio-cyan);
 }
 
 .app--bare .tablet-panel {

@@ -1,5 +1,52 @@
 import { expect, test } from "@playwright/test";
 
+test("pad and stylus assignments listen in the panel and act once after closing", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI__: {
+        event: {
+          listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+            const receive = (event: Event) => handler({ payload: (event as CustomEvent).detail });
+            window.addEventListener(name, receive);
+            return () => window.removeEventListener(name, receive);
+          },
+        },
+      },
+    });
+  });
+  const press = (code: number) =>
+    page.evaluate((code) => {
+      for (const pressed of [true, false])
+        window.dispatchEvent(
+          new CustomEvent("tablet-button", { detail: { code, pressed, time_us: 0 } }),
+        );
+    }, code);
+  await page.goto("/");
+  const panel = page.getByRole("button", { name: "Tablet and stylus" });
+  await panel.click();
+  await page.getByRole("button", { name: "Notebook preset" }).click();
+  await press(332);
+  await expect(page.getByText("Last pressed: Stylus button 2")).toBeVisible();
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await expect(panel).toBeVisible();
+  await press(260);
+  await expect(page.getByRole("button", { name: "125%" })).toBeVisible();
+  await press(332);
+  await expect(page.locator("textarea")).toHaveCount(1);
+  await press(262);
+  await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
+  await panel.click();
+  await page.getByRole("combobox", { name: "Stylus button 2" }).selectOption("zoomOut");
+  await page.keyboard.press("Escape");
+  await press(332);
+  await expect(page.getByRole("button", { name: "80%" })).toBeVisible();
+  await expect(page.locator("textarea")).toHaveCount(1);
+});
+
 test("the drawing tools load and shape mode is optional", async ({ page }) => {
   await page.goto("/");
 

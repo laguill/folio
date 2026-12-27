@@ -13,7 +13,8 @@ Folio never saw the express keys at all.
   (`BTN_STYLUS`, `BTN_STYLUS2`) and the eight express keys (`BTN_0`..`BTN_7`).
 - Add an in-app Tablet buttons panel that lists the known buttons, detects any other button pressed
   on the tablet, and assigns each one an action from a fixed catalog: undo, pen, eraser, erase while
-  held, paper only, shapes, save, open and annotate screen.
+  held, paper only, shapes, save, open, annotate screen, sticky note, zoom in, zoom out and reset zoom.
+- Offer a Notebook preset alongside the existing defaults, with a direct panel entry and binding hints.
 - Give every known Deco LW button a default action and persist reassignments in local storage.
 - Make temporary erasing follow the action assigned to the stylus buttons instead of always erasing.
 - Cover the pad node in the udev rule and document the evdev codes, default mapping and how to

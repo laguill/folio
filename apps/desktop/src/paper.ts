@@ -24,7 +24,7 @@ import {
   recognizeShape,
   type ShapeKind,
 } from "./shapes";
-import { isEraseHeld } from "./tablet-buttons";
+import { actionForButton, isEraseHeld, type TabletBindings } from "./tablet-buttons";
 import { latencyLine, liveLine, strokeLine } from "./watch";
 
 const PEN_WIDTH = 1.5;
@@ -85,6 +85,8 @@ export class Paper {
   private history: (StickyNote[] | null)[] = [];
   private timeOffset = 0;
   private shell: HTMLElement | null;
+  private bindings?: TabletBindings;
+  private stylusDown = new Set<number>();
   private pressure: PressureSettings = DEFAULT_PRESSURE_SETTINGS;
 
   constructor(
@@ -239,6 +241,19 @@ export class Paper {
     this.tool = tool;
   }
 
+  setBindings(bindings: TabletBindings) {
+    this.bindings = bindings;
+  }
+
+  stylusButton(code: number, pressed: boolean) {
+    if (pressed) this.stylusDown.add(code);
+    else this.stylusDown.delete(code);
+  }
+
+  clearStylusButtons() {
+    this.stylusDown.clear();
+  }
+
   /** Restores the strokes as they were before the last gesture, and says whether it did. */
   undo(): boolean {
     const notes = this.history.pop();
@@ -305,7 +320,18 @@ export class Paper {
   };
 
   private down = (event: PointerEvent) => {
-    const erase = this.tool === "eraser" || wantsEraser(event) || isEraseHeld();
+    // WebKit can echo an evdev stylus button as a right/middle mouse press.
+    // The hardware action wins; a side click alone must never deposit a dot.
+    const side = (event.buttons & 6) !== 0 || event.button === 1 || event.button === 2;
+    const code = event.button === 1 || (event.buttons & 4) !== 0 ? 0x14c : 0x14b;
+    const mapped =
+      this.stylusDown.size > 0 ||
+      (this.bindings &&
+        actionForButton(this.bindings, code) !== "eraseHold" &&
+        (event.pointerType === "pen" || this.pen?.sample.stylus_button));
+    if (side && mapped && !isEraseHeld() && !(event.buttons & 1)) return;
+    const erase =
+      this.tool === "eraser" || (wantsEraser(event) && !(side && mapped)) || isEraseHeld();
     if (event.pointerType === "mouse" && event.button !== 0 && !erase) return;
     this.canvas.setPointerCapture(event.pointerId);
     if (erase) {

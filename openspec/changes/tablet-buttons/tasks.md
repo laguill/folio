@@ -1,5 +1,9 @@
 # Tasks
 
+- [x] 2.1 Extend the assignment menu, preset and shared notebook actions. Verify: `pnpm lint`, `pnpm test`, `pnpm build`.
+- [x] 2.2 Verify synthetic pad and stylus edges, persistence and pointer conflicts. Verify: `pnpm test:e2e`, `pnpm test`.
+- [ ] 2.3 Check physical button order and pointer behavior on the Deco LW. Verify: `pnpm --filter @folio/desktop tauri dev` with both devices available.
+
 Run commands from the repository root unless noted.
 
 - [x] 1.1 Decode tablet and stylus button edges in `folio-pen` and read the pad node on its own thread.

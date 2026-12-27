@@ -20,6 +20,8 @@ vi.mock("./paper", () => ({
     setShapeMode() {}
     setShape() {}
     setTool() {}
+    setBindings() {}
+    clearStylusButtons() {}
     setFolder() {}
     destroy() {}
   },
@@ -103,8 +105,7 @@ describe("App", () => {
 
   it("lists tablet buttons, saves assignments and resets to defaults", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tablet buttons" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tablet and stylus" }));
 
     const key1 = screen.getByRole("combobox", { name: "Tablet key 1" });
     expect(key1).toHaveValue("undo");

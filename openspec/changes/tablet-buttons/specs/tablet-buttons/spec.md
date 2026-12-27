@@ -53,6 +53,14 @@ the panel is open SHALL highlight that button's row and SHALL NOT execute its ac
 - **WHEN** the panel is open and an unknown button emits code 264
 - **THEN** a new row appears for that code and can be assigned an action
 
+### Requirement: Notebook shortcuts
+
+The panel SHALL offer sticky note creation and all three zoom actions on both devices, preserve existing assignments until explicitly changed and offer a Notebook preset.
+
+#### Scenario: Write with the Notebook preset
+- **WHEN** the user applies Notebook, closes the panel and presses pad key 5 then stylus button 2
+- **THEN** the page zooms in once and a sticky note appears without erasing any ink
+
 ### Requirement: Temporary erasing follows the assigned action
 
 A button assigned `eraseHold` SHALL temporarily erase while it is pressed and SHALL restore the

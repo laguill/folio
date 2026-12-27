@@ -5,6 +5,10 @@ export type TabletAction =
   | "pen"
   | "eraser"
   | "eraseHold"
+  | "note"
+  | "zoomIn"
+  | "zoomOut"
+  | "resetZoom"
   | "focus"
   | "shapes"
   | "save"
@@ -17,6 +21,10 @@ export const TABLET_ACTIONS: readonly TabletAction[] = [
   "pen",
   "eraser",
   "eraseHold",
+  "note",
+  "zoomIn",
+  "zoomOut",
+  "resetZoom",
   "focus",
   "shapes",
   "save",
@@ -55,6 +63,15 @@ export const DEFAULT_TABLET_BINDINGS: TabletBindings = {
   [tabletButtonId(0x14c)]: "eraseHold",
 };
 
+export const NOTEBOOK_BINDINGS: TabletBindings = {
+  ...DEFAULT_TABLET_BINDINGS,
+  [tabletButtonId(0x104)]: "zoomIn",
+  [tabletButtonId(0x105)]: "zoomOut",
+  [tabletButtonId(0x106)]: "resetZoom",
+  [tabletButtonId(0x107)]: "save",
+  [tabletButtonId(0x14c)]: "note",
+};
+
 export function isTabletAction(value: unknown): value is TabletAction {
   return typeof value === "string" && (TABLET_ACTIONS as readonly string[]).includes(value);
 }
@@ -76,11 +93,12 @@ export function readTabletBindings(): TabletBindings {
   return bindings;
 }
 
-export function writeTabletBindings(bindings: TabletBindings): void {
+export function writeTabletBindings(bindings: TabletBindings): boolean {
   try {
     localStorage.setItem(TABLET_BINDINGS_STORAGE, JSON.stringify(bindings));
+    return true;
   } catch {
-    // A full or blocked store must not stop drawing.
+    return false;
   }
 }
 
