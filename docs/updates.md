@@ -10,8 +10,9 @@ card. Nothing is installed until the user selects `Install and restart`.
   window. The installer exits Folio to replace it, then Folio starts again.
 - Linux: the AppImage updates in place. DEB and RPM installations update through their package
   manager. Flatpak installations update through the signed Folio Flatpak repository at
-  `https://laguill.github.io/folio/` with `flatpak update`; the app runs inside the Flatpak
-  sandbox and leaves replacing its installation to Flatpak, as recommended.
+  `https://laguill.github.io/folio/` with `flatpak update --user com.laguill.folio`; the app
+  detects the Flatpak sandbox, keeps the install button disabled, and displays that command in the
+  update card because the sandbox cannot replace its read-only installation.
 - Offline or a failed feed: writing continues. The automatic check is silent, and the manual check
   reports the error in the status line.
 

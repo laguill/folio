@@ -41,6 +41,27 @@ describe("UpdateCard", () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it("shows the Flatpak update command without an install button", () => {
+    render(
+      <UpdateCard
+        update={{ ...available(), managedBy: "flatpak" }}
+        busy={false}
+        progress={null}
+        onInstall={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "This copy is installed with Flatpak. Update it from a terminal, then restart Folio:",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("flatpak update --user com.laguill.folio")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Install and restart" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Later" })).toBeInTheDocument();
+  });
+
   it("localizes the card without changing the release notes", async () => {
     await i18n.changeLanguage("fr");
     render(
