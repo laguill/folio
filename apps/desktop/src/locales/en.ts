@@ -202,12 +202,15 @@ const en = {
     install: "Install and restart",
     installing: "Installing…",
     later: "Later",
+    flatpakHint:
+      "This copy is installed with Flatpak. Update it from a terminal, then restart Folio:",
   },
   errors: {
     saveDesktop: "Saving needs the desktop app.",
     loadDesktop: "Reopening needs the desktop app.",
     defaultFolderDesktop: "Default folders need the desktop app.",
     updatesUnavailable: "Updates are not available in this build.",
+    flatpakUpdate: "Flatpak updates are installed with flatpak update.",
     folderPickerDesktop: "Folder selection needs the desktop app.",
     annotationDesktop: "Screen annotation needs the desktop app.",
     annotationExportDesktop: "Export needs the desktop app.",

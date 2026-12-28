@@ -80,6 +80,7 @@ export type UpdateDownloadEvent =
 export type AvailableUpdate = {
   version: string;
   notes: string | null;
+  managedBy?: "flatpak";
   install: (onProgress: (event: UpdateDownloadEvent) => void) => Promise<void>;
 };
 
@@ -175,14 +176,34 @@ export async function emitLocaleChanged(locale: "en" | "fr"): Promise<void> {
  * The native update object stays behind this wrapper so the UI can report
  * progress and then relaunch through the process plugin.
  */
+async function isFlatpakInstall(): Promise<boolean> {
+  if (!tauri?.core?.invoke) return false;
+  try {
+    return (await tauri.core.invoke("is_flatpak")) === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function checkForUpdates(): Promise<AvailableUpdate | null> {
   const check = tauri?.updater?.check;
   if (!check) {
     if (!isDesktop) return null;
     throw new FolioError("errors.updatesUnavailable");
   }
+  const flatpak = await isFlatpakInstall();
   const update = await check();
   if (!update) return null;
+  if (flatpak) {
+    return {
+      version: update.version,
+      notes: update.body ?? null,
+      managedBy: "flatpak",
+      async install() {
+        throw new FolioError("errors.flatpakUpdate");
+      },
+    };
+  }
   return {
     version: update.version,
     notes: update.body ?? null,

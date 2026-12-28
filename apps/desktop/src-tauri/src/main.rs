@@ -448,6 +448,11 @@ fn set_locale(app: tauri::AppHandle, locale: String) -> Result<Preferences, Stri
 }
 
 #[tauri::command]
+fn is_flatpak() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some()
+}
+
+#[tauri::command]
 fn save_page(app: tauri::AppHandle, page: Page, folder: Option<String>) -> Result<String, String> {
     let path = page_file(&app, folder)?;
     if path.exists() {
@@ -627,6 +632,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            is_flatpak,
             save_page,
             load_page,
             load_preferences,

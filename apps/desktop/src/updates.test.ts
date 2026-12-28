@@ -21,6 +21,32 @@ describe("checkForUpdates", () => {
     expect(check).toHaveBeenCalledOnce();
   });
 
+  it("routes Flatpak installs to the package manager without running the native installer", async () => {
+    const downloadAndInstall = vi.fn();
+    vi.stubGlobal("__TAURI__", {
+      core: { invoke: vi.fn().mockResolvedValue(true) },
+      updater: {
+        check: vi.fn().mockResolvedValue({
+          version: "0.5.2",
+          body: "Flatpak release",
+          downloadAndInstall,
+        }),
+      },
+    });
+    vi.resetModules();
+
+    const { checkForUpdates } = await import("./folio");
+    const update = await checkForUpdates();
+
+    expect(update).toMatchObject({
+      version: "0.5.2",
+      notes: "Flatpak release",
+      managedBy: "flatpak",
+    });
+    await expect(update?.install(() => {})).rejects.toThrow();
+    expect(downloadAndInstall).not.toHaveBeenCalled();
+  });
+
   it("downloads, reports progress and relaunches through the native plugins", async () => {
     const relaunch = vi.fn().mockResolvedValue(undefined);
     const downloadAndInstall = vi.fn(async (onProgress: (event: UpdateDownloadEvent) => void) => {

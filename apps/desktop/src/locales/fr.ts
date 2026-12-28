@@ -205,12 +205,15 @@ const fr: MessageCatalog = {
     install: "Installer et redémarrer",
     installing: "Installation…",
     later: "Plus tard",
+    flatpakHint:
+      "Cette copie est installée avec Flatpak. Mettez-la à jour depuis un terminal, puis redémarrez Folio :",
   },
   errors: {
     saveDesktop: "L’enregistrement nécessite l’application de bureau.",
     loadDesktop: "La réouverture nécessite l’application de bureau.",
     defaultFolderDesktop: "Les dossiers par défaut nécessitent l’application de bureau.",
     updatesUnavailable: "Les mises à jour ne sont pas disponibles dans cette version.",
+    flatpakUpdate: "Les mises à jour Flatpak s’installent avec flatpak update.",
     folderPickerDesktop: "La sélection d’un dossier nécessite l’application de bureau.",
     annotationDesktop: "L’annotation d’écran nécessite l’application de bureau.",
     annotationExportDesktop: "L’export nécessite l’application de bureau.",
