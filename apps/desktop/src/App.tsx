@@ -14,6 +14,7 @@ import {
   DEFAULT_INK,
   emitLocaleChanged,
   FolioError,
+  guardClose,
   isDesktop,
   loadPreferences,
   newPage,
@@ -314,21 +315,23 @@ export function App() {
   }
 
   async function transaction(work: () => Promise<void>) {
-    if (locked.current || !ready || paperRef.current?.busy()) return;
+    if (locked.current || !ready || paperRef.current?.busy()) return false;
     locked.current = true;
     const started = revision.current;
     try {
       await work();
+      return true;
     } catch (error) {
       failedSave.current = started;
       setStatus(errorStatus(error));
+      return false;
     } finally {
       locked.current = false;
     }
   }
 
   async function navigate(next: Catalog, create = false, automatic = false) {
-    await transaction(async () => {
+    return transaction(async () => {
       const surface = paperRef.current;
       if (!surface) return;
       const before = revision.current;
@@ -367,8 +370,33 @@ export function App() {
     if (target) void navigate({ ...structuredClone(catalog), active: target.id });
   }
   async function save() {
-    await navigate(structuredClone(catalog));
+    const before = revision.current;
+    return (
+      (await navigate(structuredClone(catalog))) &&
+      revision.current === before &&
+      !paperRef.current?.busy()
+    );
   }
+  const canClose = useEffectEvent(async () => {
+    if (locked.current || paperRef.current?.busy()) return false;
+    if (!dirty) return true;
+    setBare(false);
+    return save();
+  });
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    void guardClose(async () => !active || canClose())
+      .then((unlisten) => {
+        if (active) stop = unlisten;
+        else unlisten?.();
+      })
+      .catch((error) => setStatus(errorStatus(error)));
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
   const autosave = useEffectEvent(() => {
     if (dirty && ready && failedSave.current !== revision.current)
       void navigate(structuredClone(catalog), false, true);
@@ -381,7 +409,7 @@ export function App() {
 
   function addNote() {
     if (!ready || !canvasRef.current) return;
-    const note = newNote(canvasRef.current, zoom, notes.length);
+    const note = newNote(canvasRef.current, zoom, notes.length, radial);
     setFocusedNote(note.id);
     paperRef.current?.updateNotes([...notes, note]);
   }
@@ -516,7 +544,7 @@ export function App() {
   }
 
   async function installUpdate() {
-    if (!update) return;
+    if (!update || locked.current || paperRef.current?.busy() || (dirty && !(await save()))) return;
     setUpdateBusy(true);
     setUpdateProgress(0);
     try {
@@ -1030,7 +1058,7 @@ export function App() {
       )}
       <div
         className="workspace"
-        inert={!ready}
+        inert={!ready || updateBusy}
         onPointerDownCapture={(e) => {
           if ((e.target as Element).closest(".palette,.zoom")) return;
           setDrawer(false);

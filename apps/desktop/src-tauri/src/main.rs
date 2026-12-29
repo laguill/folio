@@ -669,7 +669,8 @@ fn main() {
             }
             // The hidden overlay is still a window. Closing the notebook must
             // not leave a headless Folio process behind.
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            // The webview can prevent a close while writing the current page.
+            if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.app_handle().exit(0);
             }
         })
@@ -717,6 +718,22 @@ mod tests {
             "#dc2626",
         ));
         session
+    }
+
+    #[test]
+    fn pending_write_never_truncates_the_saved_page() {
+        let dir = scratch("pending");
+        let path = dir.join(PAGE_FILE_NAME);
+        replace_file(&path, b"original").unwrap();
+        let pending = path.with_extension("folio-pending");
+        fs::write(&pending, b"interrupted").unwrap();
+        assert!(replace_file(&path, b"replacement").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read(&pending).unwrap(), b"interrupted");
+        fs::remove_file(pending).unwrap();
+        replace_file(&path, b"replacement").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"replacement");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

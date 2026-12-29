@@ -109,12 +109,25 @@ const tauri = (
       dialog?: { open?: OpenDialog };
       updater?: { check?: CheckForUpdates };
       process?: { relaunch?: Relaunch };
+      window?: {
+        getCurrentWindow: () => {
+          onCloseRequested: (
+            handler: (event: { preventDefault: () => void }) => Promise<void>,
+          ) => Promise<() => void>;
+        };
+      };
     };
   }
 ).__TAURI__;
 
 /** True when the page runs inside the Tauri shell. */
 export const isDesktop = typeof tauri?.core?.invoke === "function";
+
+export async function guardClose(canClose: () => Promise<boolean>) {
+  return tauri?.window?.getCurrentWindow().onCloseRequested(async (event) => {
+    if (!(await canClose())) event.preventDefault();
+  });
+}
 
 export async function notebookIndex(
   folder: string | null,

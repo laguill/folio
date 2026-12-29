@@ -2,5 +2,11 @@
   "identifier": "default",
   "description": "Default capability for the Folio page window.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "process:allow-restart", "updater:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-destroy",
+    "dialog:allow-open",
+    "process:allow-restart",
+    "updater:default"
+  ]
 }

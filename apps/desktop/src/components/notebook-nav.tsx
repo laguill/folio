@@ -12,7 +12,7 @@ export function NotebookNav({
   catalog: Catalog;
   drawer: boolean;
   toggle: (open: boolean) => void;
-  navigate: (c: Catalog, create?: boolean) => Promise<void>;
+  navigate: (c: Catalog, create?: boolean) => Promise<boolean>;
   turn: (delta: number) => void;
 }) {
   const { t } = useTranslation();

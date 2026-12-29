@@ -10,7 +10,8 @@ Each working folder is one library. Back up the entire folder together:
   Renaming a title never moves a file.
 
 The desktop shell periodically saves edits and flushes before changing pages.
-Use Save before quitting and check the status. A failed save stops a page turn.
+Closing the main window requests a final save if dirty. A failed save stops
+the close or page turn; check the status and retry after resolving the error.
 Use one writer at a time. If the manifest changes externally, reopen the library.
 If a crash leaves a `.folio-pending` file, back up both copies before recovery.
 The web preview keeps pages in memory only. Switching pages clears undo history.

@@ -6,6 +6,19 @@ test("desktop reload restores the active page and a failed save blocks navigatio
   await page.addInitScript(() => {
     Object.assign(window, {
       __TAURI__: {
+        window: {
+          getCurrentWindow: () => ({
+            onCloseRequested: async (handler: (e: Event) => Promise<void>) => {
+              const listener = async () => {
+                const event = new Event("request", { cancelable: true });
+                await handler(event);
+                document.body.dataset.close = event.defaultPrevented ? "blocked" : "allowed";
+              };
+              window.addEventListener("test-close", listener);
+              return () => window.removeEventListener("test-close", listener);
+            },
+          }),
+        },
         core: {
           invoke: async (command: string, args: Record<string, unknown> = {}) => {
             const key = `page:${args.folder}`;
@@ -45,12 +58,19 @@ test("desktop reload restores the active page and a failed save blocks navigatio
   await page.locator("textarea").fill("Keep this");
   await click("Previous page");
   await expect(page.getByRole("status")).toContainText("Disk full");
+  await page.evaluate(() => window.dispatchEvent(new Event("test-close")));
+  await expect(page.locator("body")).toHaveAttribute("data-close", "blocked");
   await expect(page.locator("textarea")).toHaveValue("Keep this");
   await page.evaluate(() => localStorage.removeItem("full"));
   await click("Previous page");
   await expect(page.locator("textarea")).toHaveValue("Legacy");
   await click("Next page");
   await expect(page.locator("textarea")).toHaveValue("Keep this");
+  await page.locator("textarea").fill("Final edit");
+  await page.evaluate(() => window.dispatchEvent(new Event("test-close")));
+  await expect(page.locator("body")).toHaveAttribute("data-close", "allowed");
+  await page.reload();
+  await expect(page.locator("textarea")).toHaveValue("Final edit");
 });
 
 test("pad and stylus assignments listen in the panel and act once after closing", async ({
