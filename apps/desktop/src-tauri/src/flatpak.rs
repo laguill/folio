@@ -16,6 +16,7 @@ thread_local! {
     static HANDLE:RefCell<Option<Monitor>>=const{RefCell::new(None)};
     static TIMEOUT:RefCell<Option<glib::SourceId>>=const{RefCell::new(None)};
     static BUSY:Cell<bool>=const{Cell::new(false)};
+    static GENERATION:Cell<u64>=const{Cell::new(0)};
     static DEPLOYED:Cell<bool>=const{Cell::new(false)};
 }
 
@@ -69,6 +70,7 @@ fn finish(app: &AppHandle, state: &str) {
 }
 
 fn deployment(running: &str, local: &str, remote: &str) -> &'static str {
+    DEPLOYED.set(local != running);
     if remote != local && remote != running {
         "update"
     } else if local != running {
@@ -93,11 +95,7 @@ fn signal(app: &AppHandle, name: &str, params: &glib::Variant) {
             ) {
                 match deployment(&running, &local, &remote) {
                     "update" => request(app.clone()),
-                    "installed" => {
-                        DEPLOYED.set(true);
-                        report(app, "installed");
-                    }
-                    _ => {}
+                    state => report(app, state),
                 }
             }
         }
@@ -170,19 +168,33 @@ async fn update(app: AppHandle) -> Result<(), glib::Error> {
     Ok(())
 }
 
+fn active(id: u64) -> bool {
+    BUSY.get() && GENERATION.get() == id
+}
+
 pub fn request(app: AppHandle) {
     if BUSY.replace(true) {
         report(&app, "checking");
         return;
     }
+    let id = GENERATION.get().wrapping_add(1);
+    GENERATION.set(id);
     report(&app, "checking");
     glib::MainContext::default().spawn_local(async move {
-        if let Err(error) = update(app.clone()).await {
+        let result = update(app.clone()).await;
+        // A terminal signal may arrive before the method acknowledgement.
+        if !active(id) {
+            return;
+        }
+        if let Err(error) = result {
             eprintln!("Flatpak update: {error}");
             disconnect();
             finish(&app, "failed");
-        } else if BUSY.get() {
+        } else {
             let timer = glib::timeout_add_seconds_local_once(900, move || {
+                if !active(id) {
+                    return;
+                }
                 TIMEOUT.take();
                 disconnect();
                 finish(&app, "failed");
@@ -201,6 +213,19 @@ mod tests {
         assert_eq!(deployment("a", "a", "b"), "update");
         assert_eq!(deployment("a", "b", "b"), "installed");
         assert_eq!(deployment("a", "b", "c"), "update");
+        assert!(DEPLOYED.get());
+        assert_eq!(deployment("a", "a", "a"), "current");
+        assert!(!DEPLOYED.get());
+    }
+
+    #[test]
+    fn late_acknowledgements_cannot_arm_a_different_timeout() {
+        BUSY.set(true);
+        GENERATION.set(2);
+        assert!(!active(1));
+        assert!(active(2));
+        BUSY.set(false);
+        assert!(!active(2));
     }
     #[test]
     fn portal_parameters_match_the_dbus_interface() {
