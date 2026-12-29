@@ -2,6 +2,9 @@
 
 Handwriting notebook for Linux and Windows, local-first, with OCR into plain Markdown.
 
+Long-term direction: [local Markdown vaults, editable ink and optional Quarto](docs/adr/0005-document-architecture.md).
+The [document roadmap](docs/roadmap.md) lists planned capabilities and acceptance tests.
+
 Status: the v1 loop is implemented. One page, stylus ink with pressure and tilt, saved as a plain
 versioned JSON file and reopened identical. The desktop app also offers per-stroke colours, optional
 freehand shape cleanup, a configurable save folder with a persisted default, an Aceternity-inspired

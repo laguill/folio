@@ -2,6 +2,9 @@
 
 Status: draft, decided 2026-12-13. Supersedes nothing. The constitution still wins on every rule.
 
+This PRD covers the initial writing loop. See the [document roadmap](roadmap.md)
+for the subsequent knowledge workspace and publication goals.
+
 ## Problem
 
 Handwriting is how the owner thinks, but paper does not reopen, search or travel between a Linux
