@@ -1,5 +1,111 @@
 import { expect, test } from "@playwright/test";
 
+test("an unreadable notebook allows recovery through a different folder", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI__: {
+        dialog: { open: async () => "recovery" },
+        core: {
+          invoke: async (command: string, args: Record<string, unknown> = {}) => {
+            if (command === "load_preferences") return { defaultFolder: "broken", locale: "en" };
+            if (command === "notebook_index")
+              return ["pages", args.folder === "broken" ? "{}" : null];
+            if (command === "load_page") return null;
+            return false;
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("status")).toContainText("Unsupported notebook");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Page menu");
+  await click("Settings");
+  await click("Folder…");
+  await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
+  await page.keyboard.press("Escape");
+  await click("Sticky note");
+  await expect(page.locator("textarea")).toHaveCount(1);
+  const grip = page.getByRole("button", { name: "Move tools" });
+  const start = await grip.boundingBox();
+  await grip.press("ArrowRight");
+  expect((await grip.boundingBox())?.x).toBeCloseTo((start?.x ?? 0) + 16, 0);
+});
+
+test("desktop reload restores the active page and a failed save blocks navigation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI__: {
+        window: {
+          getCurrentWindow: () => ({
+            onCloseRequested: async (handler: (e: Event) => Promise<void>) => {
+              const listener = async () => {
+                const event = new Event("request", { cancelable: true });
+                await handler(event);
+                document.body.dataset.close = event.defaultPrevented ? "blocked" : "allowed";
+              };
+              window.addEventListener("test-close", listener);
+              return () => window.removeEventListener("test-close", listener);
+            },
+          }),
+        },
+        core: {
+          invoke: async (command: string, args: Record<string, unknown> = {}) => {
+            const key = `page:${args.folder}`;
+            if (command === "load_preferences") return { defaultFolder: null, locale: "en" };
+            if (command === "notebook_index") {
+              const old = localStorage.getItem("books");
+              if (typeof args.data === "string") {
+                if (args.expected !== old) throw Error("Stale catalog");
+                localStorage.setItem("books", args.data);
+              }
+              return ["pages", old];
+            }
+            if (command === "load_page") return JSON.parse(localStorage.getItem(key) ?? "null");
+            if (command === "save_page") {
+              if (localStorage.getItem("full")) throw Error("Disk full");
+              localStorage.setItem(key, JSON.stringify(args.page));
+              return key;
+            }
+            return false;
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Sticky note");
+  await page.locator("textarea").fill("Legacy");
+  await click("New page");
+  await page.locator("dialog input").fill("Next");
+  await click("OK");
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Page menu" })).toContainText("Next");
+  await click("Sticky note");
+  await page.evaluate(() => localStorage.setItem("full", "1"));
+  await page.locator("textarea").fill("Keep this");
+  await click("Previous page");
+  await expect(page.getByRole("status")).toContainText("Disk full");
+  await page.evaluate(() => window.dispatchEvent(new Event("test-close")));
+  await expect(page.locator("body")).toHaveAttribute("data-close", "blocked");
+  await expect(page.locator("textarea")).toHaveValue("Keep this");
+  await page.evaluate(() => localStorage.removeItem("full"));
+  await click("Previous page");
+  await expect(page.locator("textarea")).toHaveValue("Legacy");
+  await click("Next page");
+  await expect(page.locator("textarea")).toHaveValue("Keep this");
+  await page.locator("textarea").fill("Final edit");
+  await page.evaluate(() => window.dispatchEvent(new Event("test-close")));
+  await expect(page.locator("body")).toHaveAttribute("data-close", "allowed");
+  await page.reload();
+  await expect(page.locator("textarea")).toHaveValue("Final edit");
+});
+
 test("pad and stylus assignments listen in the panel and act once after closing", async ({
   page,
 }) => {
@@ -25,6 +131,7 @@ test("pad and stylus assignments listen in the panel and act once after closing"
     }, code);
   await page.goto("/");
   const panel = page.getByRole("button", { name: "Tablet and stylus" });
+  await page.getByRole("button", { name: "Page menu" }).click();
   await panel.click();
   await page.getByRole("button", { name: "Notebook preset" }).click();
   await press(332);
@@ -32,7 +139,9 @@ test("pad and stylus assignments listen in the panel and act once after closing"
   await expect(page.locator("textarea")).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).click();
   await page.reload();
+  await page.getByRole("button", { name: "Page menu" }).click();
   await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
   await press(260);
   await expect(page.getByRole("button", { name: "125%" })).toBeVisible();
   await page.mouse.move(600, 380);
@@ -57,6 +166,7 @@ test("pad and stylus assignments listen in the panel and act once after closing"
       "true",
     );
   }
+  await page.getByRole("button", { name: "Colour", exact: true }).click();
   for (const name of ["Red", "Orange", "Yellow", "Green", "Blue", "Violet", "Pink", "Ink"]) {
     await press(258);
     await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute(
@@ -78,6 +188,7 @@ test("pad and stylus assignments listen in the panel and act once after closing"
   await expect(latest).toHaveValue("");
   await press(262);
   await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
+  await page.getByRole("button", { name: "Page menu" }).click();
   await panel.click();
   await page.getByRole("combobox", { name: "Stylus button 2" }).selectOption("zoomOut");
   await page.keyboard.press("Escape");
@@ -89,6 +200,7 @@ test("pad and stylus assignments listen in the panel and act once after closing"
 test("one highlighter stroke stays translucent when retracing the same area", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Highlighter", exact: true }).click();
+  await page.getByRole("button", { name: "Colour", exact: true }).click();
   await page.getByRole("button", { name: "Red", exact: true }).click();
   const sheet = page.getByLabel("Ink page");
   const rect = await sheet.boundingBox();
@@ -115,6 +227,7 @@ test("the drawing tools load and shape mode is optional", async ({ page }) => {
 
   await expect(page.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
   await expect(page.getByLabel("Ink page")).toBeVisible();
+  await page.getByRole("button", { name: "Page menu" }).click();
   await expect(page.getByRole("button", { name: "Updates" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Annotate screen" })).toBeDisabled();
 
@@ -158,6 +271,7 @@ test("notes follow zoom, allow typing and can be restored", async ({ page }) => 
 test("paper-only mode hides the bars and fills the viewport with the page", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Page menu" }).click();
   await page.getByRole("combobox", { name: "Page size" }).selectOption("infinite");
 
   await page.getByRole("button", { name: "Paper only" }).click();
@@ -174,14 +288,35 @@ test("paper-only mode hides the bars and fills the viewport with the page", asyn
 test("the language switch is immediate and survives a reload", async ({ page }) => {
   await page.goto("/");
 
+  await page.getByRole("button", { name: "Page menu" }).click();
   await page.getByRole("combobox", { name: "Language" }).selectOption("fr");
   await expect(page.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
   await expect(page.getByRole("toolbar", { name: "Outils de dessin" })).toBeVisible();
   await expect(page.getByLabel("Page d’encre")).toBeVisible();
 
   await page.reload();
+  await page.getByRole("button", { name: "Menu de la page" }).click();
   await expect(page.getByRole("combobox", { name: "Langue" })).toHaveValue("fr");
   await expect(page.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+});
+
+test("turning pages isolates notes and preserves titles", async ({ page }) => {
+  await page.goto("/");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Sticky note");
+  await page.locator("textarea").fill("Original");
+  await click("New page");
+  await page.locator("dialog input").fill("Résumé");
+  await click("OK");
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await click("Previous page");
+  await expect(page.locator("textarea")).toHaveValue("Original");
+  await click("Notebooks");
+  await page.getByRole("searchbox").fill("resume");
+  await click("2. Résumé");
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await page.keyboard.press("PageUp");
+  await expect(page.locator("textarea")).toHaveValue("Original");
 });
 
 test("the annotation overlay has its own transparent canvas and ephemeral tools", async ({

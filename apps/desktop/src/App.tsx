@@ -1,10 +1,10 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { NotebookNav } from "./components/notebook-nav";
 import { RadialMenu } from "./components/radial-menu";
 import { newNote, Sticky } from "./components/sticky";
 import { TabletPanel } from "./components/tablet-panel";
-import { BackgroundBeams } from "./components/ui/background-beams";
 import { HoverBorderGradient } from "./components/ui/hover-border-gradient";
 import { UpdateCard } from "./components/update-card";
 import type { Tool } from "./erase";
@@ -14,19 +14,21 @@ import {
   DEFAULT_INK,
   emitLocaleChanged,
   FolioError,
+  guardClose,
   isDesktop,
-  loadPage,
   loadPreferences,
+  newPage,
   onTabletButton,
+  type Page,
   pickFolder,
   type StickyNote,
   saveDefaultFolder,
   saveLocale,
-  savePage,
   type UpdateDownloadEvent,
   watchEnabled,
 } from "./folio";
 import { i18n, isLocale, type Locale, resolveLocale } from "./i18n";
+import { type Catalog, current, initialCatalog, Library } from "./notebooks";
 import { overlayAvailable, toggleOverlay } from "./overlay/bridge";
 import { type PageSize, sizeOfPage } from "./page-size";
 import { Paper } from "./paper";
@@ -119,6 +121,23 @@ export function App() {
   const feedbackTimer = useRef<number | undefined>(undefined);
   const [bare, setBare] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [catalog, setCatalog] = useState(() => initialCatalog("Folio", t("header.pageName")));
+  const { book, index, leaf } = current(catalog);
+  const library = useRef(new Library(null));
+  const locked = useRef(false);
+  const failedSave = useRef(-1);
+  const [ready, setReady] = useState(!isDesktop);
+  const [unavailable, setUnavailable] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [inks, setInks] = useState(false);
+  const grip = useRef<{ x: number; y: number } | null>(null);
+  const [offset, setOffset] = useState<{ left: number; top: number } | undefined>();
+  useEffect(() => {
+    const reset = () => setOffset(undefined);
+    window.addEventListener("resize", reset);
+    return () => window.removeEventListener("resize", reset);
+  }, []);
   const revision = useRef(0);
   const [zoom, setZoom] = useState(1);
   const [notes, setNotes] = useState<StickyNote[]>([]);
@@ -140,6 +159,7 @@ export function App() {
   tabletBindingsRef.current = tabletBindings;
   tabletPanelOpenRef.current = tabletPanelOpen;
 
+  const initialize = useEffectEvent(loadLibrary);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -169,10 +189,10 @@ export function App() {
       if (enabled) setStatus({ kind: "key", key: "status.watch" });
     });
     void loadPreferences()
-      .then((preferences) => {
+      .then(async (preferences) => {
+        if (paperRef.current !== paper) return;
         setDefaultFolder(preferences.defaultFolder);
-        setFolder(preferences.defaultFolder);
-        paper.setFolder(preferences.defaultFolder);
+        if (isDesktop) await initialize(preferences.defaultFolder, paper);
         if (localeTouchedRef.current) return;
         const locale = resolveLocale(
           preferences.locale,
@@ -183,6 +203,8 @@ export function App() {
         }
       })
       .catch((error: unknown) => {
+        if (paperRef.current !== paper) return;
+        setUnavailable(true);
         setStatus(errorStatus(error));
       });
     return () => {
@@ -216,7 +238,7 @@ export function App() {
       if (!document.hasFocus()) return;
       setLastTabletButton(button.code);
       setTabletDetected((codes) => (codes.includes(button.code) ? codes : [...codes, button.code]));
-      if (tabletPanelOpenRef.current) return;
+      if (tabletPanelOpenRef.current || document.querySelector(".naming[open]")) return;
       if (stylus) paperRef.current?.stylusButton(button.code, true);
       const action = actionForButton(tabletBindingsRef.current, button.code);
       if (action === "eraseHold") {
@@ -258,23 +280,142 @@ export function App() {
       });
   }, []);
 
-  async function save() {
-    if (!paperRef.current) return;
+  function display(store: Library, next: Catalog, data: Page | null) {
+    const surface = paperRef.current;
+    if (!surface) return;
+    const { leaf } = current(next);
+    library.current = store;
+    setFolder(store.folder);
+    surface.setFolder(store.path(leaf.id));
+    const size = data ? sizeOfPage(data.width, data.height) : readPageSize();
+    const style = leaf.style ?? readPaperStyle();
+    setPageSizeState(size);
+    setPaper(style);
+    surface.setPage(data ?? newPage(1, 1));
+    surface.setPageSize(size);
+    surface.setPaperStyle(style);
+    surface.setZoom(leaf.zoom ?? 1);
+    const shell = canvasRef.current?.parentElement?.parentElement;
+    if (shell) {
+      shell.scrollTop = 0;
+      shell.scrollLeft = 0;
+    }
+    revision.current++;
+    setCatalog(next);
+    setFocusedNote(null);
+    setNoteEpoch((e) => e + 1);
+    setDirty(false);
+    setCanUndo(false);
+    setReady(true);
+    setUnavailable(false);
+    setStatus({ kind: "key", key: "status.opened", values: { count: data?.strokes.length ?? 0 } });
+  }
+
+  async function loadLibrary(folder: string | null, surface: Paper) {
+    const store = new Library(folder);
+    const next = await store.init(initialCatalog("Folio", t("header.pageName")));
+    const data = await store.load(next.active);
+    if (surface === paperRef.current) display(store, next, data);
+  }
+
+  async function transaction(work: () => Promise<void>, recover = false) {
+    if (locked.current || (!ready && !recover) || paperRef.current?.busy()) return false;
+    locked.current = true;
+    const started = revision.current;
     try {
-      const saved = revision.current;
-      const path = await savePage(paperRef.current.toPage(), folder);
-      if (revision.current !== saved) return;
-      setDirty(false);
-      setCanUndo(paperRef.current.canUndo());
-      setStatus({ kind: "key", key: "status.saved", values: { path } });
+      await work();
+      return true;
     } catch (error) {
+      failedSave.current = started;
       setStatus(errorStatus(error));
+      return false;
+    } finally {
+      locked.current = false;
     }
   }
 
+  async function navigate(next: Catalog, create = false, automatic = false) {
+    return transaction(async () => {
+      const surface = paperRef.current;
+      if (!surface) return;
+      const before = revision.current;
+      const store = library.current;
+      const old = next.books.flatMap((b) => b.pages).find((p) => p.id === leaf.id);
+      if (!old) return;
+      old.style = paper;
+      old.zoom = zoom;
+      const snapshot = surface.toPage();
+      const path =
+        dirty || (!automatic && next.active === leaf.id) ? await store.save(leaf.id, snapshot) : "";
+      const switching = next.active !== leaf.id;
+      const target = current(next).leaf;
+      let data: Page | null = null;
+      if (create) {
+        target.style = paper;
+        data = newPage(snapshot.width, snapshot.height);
+        await store.save(target.id, data);
+      } else if (switching) data = await store.load(target.id);
+      await store.commit(next);
+      if (before !== revision.current || surface.busy()) {
+        const restored = { ...next, active: leaf.id };
+        await store.commit(restored);
+        setCatalog(restored);
+        return;
+      }
+      if (switching) display(store, next, data);
+      else {
+        setCatalog(next);
+        setDirty(false);
+        if (path) setStatus({ kind: "key", key: "status.saved", values: { path } });
+      }
+      if (!automatic) setDrawer(false);
+    });
+  }
+  function turn(delta: number) {
+    const target = book.pages[index + delta];
+    if (target) void navigate({ ...structuredClone(catalog), active: target.id });
+  }
+  async function save() {
+    const before = revision.current;
+    return (
+      (await navigate(structuredClone(catalog))) &&
+      revision.current === before &&
+      !paperRef.current?.busy()
+    );
+  }
+  const canClose = useEffectEvent(async () => {
+    if (locked.current || paperRef.current?.busy()) return false;
+    if (!dirty) return true;
+    setBare(false);
+    return save();
+  });
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    void guardClose(async () => !active || canClose())
+      .then((unlisten) => {
+        if (active) stop = unlisten;
+        else unlisten?.();
+      })
+      .catch((error) => setStatus(errorStatus(error)));
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
+  const autosave = useEffectEvent(() => {
+    if (dirty && ready && failedSave.current !== revision.current)
+      void navigate(structuredClone(catalog), false, true);
+  });
+  useEffect(() => {
+    if (!isDesktop) return;
+    const timer = setInterval(autosave, 1200);
+    return () => clearInterval(timer);
+  }, []);
+
   function addNote() {
-    if (!canvasRef.current) return;
-    const note = newNote(canvasRef.current, zoom, notes.length);
+    if (!ready || !canvasRef.current) return;
+    const note = newNote(canvasRef.current, zoom, notes.length, radial);
     setFocusedNote(note.id);
     paperRef.current?.updateNotes([...notes, note]);
   }
@@ -300,6 +441,9 @@ export function App() {
   }
 
   function toggleBare() {
+    setMenu(false);
+    setDrawer(false);
+    setInks(false);
     setSettingsOpen(false);
     setTabletPanelOpen(false);
     setBare((value) => !value);
@@ -313,32 +457,9 @@ export function App() {
     }
   }
 
-  async function open() {
-    if (!paperRef.current) return;
-    try {
-      const page = await loadPage(folder);
-      if (!page) {
-        setStatus({ kind: "key", key: "status.noPage" });
-        return;
-      }
-      const size = sizeOfPage(page.width, page.height);
-      setPageSizeState(size);
-      writePageSize(size);
-      paperRef.current.setPageSize(size);
-      paperRef.current.setPage(page);
-      revision.current++;
-      setFocusedNote(null);
-      setNoteEpoch((epoch) => epoch + 1);
-      setDirty(false);
-      setCanUndo(false);
-      setStatus({
-        kind: "key",
-        key: "status.opened",
-        values: { count: page.strokes.length },
-      });
-    } catch (error) {
-      setStatus(errorStatus(error));
-    }
+  function open() {
+    setMenu(false);
+    setDrawer(true);
   }
 
   function chooseColor(value: string) {
@@ -366,9 +487,7 @@ export function App() {
     try {
       const selected = await pickFolder(t("dialogs.workingFolder"));
       if (!selected) return;
-      setFolder(selected);
-      paperRef.current?.setFolder(selected);
-      setStatus({ kind: "key", key: "status.workingFolder", values: { folder: selected } });
+      await switchFolder(selected, false);
     } catch (error) {
       setStatus(errorStatus(error));
     }
@@ -378,24 +497,32 @@ export function App() {
     try {
       const selected = await pickFolder(t("dialogs.defaultFolder"));
       if (!selected) return;
-      const preferences = await saveDefaultFolder(selected);
-      setDefaultFolder(preferences.defaultFolder);
-      setFolder(preferences.defaultFolder);
-      paperRef.current?.setFolder(preferences.defaultFolder);
-      setStatus(
-        preferences.defaultFolder
-          ? {
-              kind: "key",
-              key: "status.defaultFolder",
-              values: { folder: preferences.defaultFolder },
-            }
-          : { kind: "key", key: "status.defaultFolderApp" },
-      );
+      await switchFolder(selected, true);
     } catch (error) {
       setStatus(errorStatus(error));
     }
   }
 
+  async function switchFolder(selected: string, persist: boolean) {
+    await transaction(async () => {
+      const surface = paperRef.current;
+      if (!surface) return;
+      setReady(false);
+      try {
+        if (ready) {
+          const next = structuredClone(catalog);
+          Object.assign(current(next).leaf, { style: paper, zoom });
+          if (dirty) await library.current.save(leaf.id, surface.toPage());
+          await library.current.commit(next);
+          setCatalog(next);
+        }
+        await loadLibrary(selected, surface);
+        if (persist) setDefaultFolder((await saveDefaultFolder(selected)).defaultFolder);
+      } finally {
+        if (ready) setReady(true);
+      }
+    }, unavailable);
+  }
   async function changeLocale(locale: Locale) {
     localeTouchedRef.current = true;
     await i18n.changeLanguage(locale);
@@ -429,7 +556,7 @@ export function App() {
   }
 
   async function installUpdate() {
-    if (!update) return;
+    if (!update || locked.current || paperRef.current?.busy() || (dirty && !(await save()))) return;
     setUpdateBusy(true);
     setUpdateProgress(0);
     try {
@@ -456,12 +583,18 @@ export function App() {
   }
 
   function choosePageSize(next: PageSize) {
+    if (!ready || paperRef.current?.busy()) return;
+    revision.current++;
+    setDirty(true);
     setPageSizeState(next);
     paperRef.current?.setPageSize(next);
     writePageSize(next);
   }
 
   function choosePaper(next: PaperStyle) {
+    if (!ready) return;
+    revision.current++;
+    setDirty(true);
     setPaper(next);
     paperRef.current?.setPaperStyle(next);
     writePaperStyle(next);
@@ -495,6 +628,7 @@ export function App() {
   }
 
   function runTabletAction(action: TabletAction) {
+    if (!ready) return;
     if (action === "radial") {
       setSettingsOpen(false);
       setFeedback("");
@@ -522,6 +656,15 @@ export function App() {
       }
       case "note":
         addNote();
+        break;
+      case "previousPage":
+        turn(-1);
+        break;
+      case "nextPage":
+        turn(1);
+        break;
+      case "fitPage":
+        paperRef.current?.fitPage();
         break;
       case "zoomIn":
         paperRef.current?.setZoom(zoom * 1.25);
@@ -592,10 +735,15 @@ export function App() {
       { hotkey: "Mod+S", callback: () => void save() },
       { hotkey: "Mod+O", callback: () => void open() },
       { hotkey: "Mod+Z", callback: undo },
+      { hotkey: "PageUp", callback: () => turn(-1) },
+      { hotkey: "PageDown", callback: () => turn(1) },
       {
         hotkey: "Escape",
         callback: () => {
           setBare(false);
+          setDrawer(false);
+          setMenu(false);
+          setInks(false);
           setSettingsOpen(false);
           setTabletPanelOpen(false);
         },
@@ -631,250 +779,277 @@ export function App() {
           {feedback}
         </div>
       )}
-      <header className="bar">
-        <BackgroundBeams />
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            F
-          </span>
-          <div>
-            <p className="eyebrow">Folio</p>
-            <p className="tagline">{t("app.tagline")}</p>
-          </div>
-        </div>
-        <div className="page-title">
-          <p className="eyebrow">{t("header.pageName")}</p>
-          <p className="tagline" data-dirty={dirty}>
-            {dirty ? t("header.unsaved") : t("header.saved")}
-          </p>
-        </div>
-        <div className="actions">
-          <button
-            type="button"
-            onClick={() => void annotateScreen()}
-            disabled={!overlayAvailable}
-            title={t("actions.annotateHint", { shortcut: "Ctrl+Shift+A" })}
-          >
-            {t("actions.annotate")}
-          </button>
-          <select
-            aria-label={t("language.label")}
-            title={t("language.label")}
-            value={locale}
-            onChange={(event) => void changeLocale(event.target.value as Locale)}
-          >
-            <option value="en">{t("language.english")}</option>
-            <option value="fr">{t("language.french")}</option>
-          </select>
-          <button type="button" onClick={open} disabled={!isDesktop}>
-            {t("actions.open")}
-          </button>
-          <HoverBorderGradient
-            className="primary-action__label"
-            containerClassName="primary-action"
-            onClick={save}
-            disabled={!isDesktop}
-          >
-            {t("actions.save")}
-          </HoverBorderGradient>
-          <button
-            type="button"
-            onClick={checkUpdates}
-            disabled={!isDesktop || updateChecking}
-            title={t("actions.updatesHint")}
-          >
-            {updateChecking ? t("actions.checking") : t("actions.updates")}
-          </button>
-          <button
-            type="button"
-            onClick={toggleBare}
-            title={t("actions.focusHint")}
-            aria-pressed={bare}
-          >
-            {t("actions.focus")}
-          </button>
-        </div>
-      </header>
-      <div className="toolbar" role="toolbar" aria-label={t("toolbar.label")}>
-        <div className="tool-group">
-          <span className="tool-label" id="ink-label">
-            {t("toolbar.ink")}
-          </span>
-          <fieldset className="swatches" aria-labelledby="ink-label">
-            {COLORS.map((swatch) => (
+      <NotebookNav
+        catalog={catalog}
+        drawer={drawer}
+        navigate={navigate}
+        turn={turn}
+        toggle={(v) => {
+          setDrawer(v);
+          setMenu(false);
+          setInks(false);
+        }}
+      />
+      <button
+        className="page-menu"
+        type="button"
+        aria-label={t("library.menu")}
+        aria-expanded={menu}
+        title={`${book.title} / ${leaf.title} · ${dirty ? t("header.unsaved") : t("header.saved")}`}
+        onClick={() => {
+          setMenu(!menu);
+          setInks(false);
+          setDrawer(false);
+        }}
+      >
+        {dirty ? "• " : ""}
+        {leaf.title} ▾
+      </button>
+      <button
+        type="button"
+        className="focus-page"
+        onClick={toggleBare}
+        aria-label={t("actions.focus")}
+        title={t("actions.focusHint")}
+        aria-pressed={bare}
+      >
+        ⛶
+      </button>
+      {(menu || inks) && (
+        <div className={inks ? "page-options ink-options" : "page-options"}>
+          {menu && (
+            <div className="actions">
               <button
-                key={swatch.value}
                 type="button"
-                className="swatch"
-                style={{ backgroundColor: swatch.value }}
-                aria-label={t(`colors.${swatch.id}`)}
-                aria-pressed={color === swatch.value}
-                title={t(`colors.${swatch.id}`)}
-                onClick={() => chooseColor(swatch.value)}
-              />
-            ))}
-            <input
-              className="color-picker"
-              type="color"
-              aria-label={t("toolbar.customColor")}
-              title={t("toolbar.customColor")}
-              value={color}
-              onChange={(event) => chooseColor(event.target.value)}
-            />
-          </fieldset>
-        </div>
-        <div className="tool-group">
-          <button
-            type="button"
-            aria-pressed={shapeMode}
-            title={t("toolbar.shapeHint")}
-            onClick={toggleShapes}
-          >
-            {t("toolbar.shapes", {
-              state: shapeMode ? t("toolbar.on") : t("toolbar.off"),
-            })}
-          </button>
-          <select
-            aria-label={t("toolbar.shape")}
-            value={shape}
-            onChange={(event) => chooseShape(event.target.value as ShapeKind)}
-          >
-            {SHAPES.map((item) => (
-              <option key={item} value={item}>
-                {t(`shapes.${item}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="tool-group">
-          <span className="tool-label" id="page-label">
-            {t("page.label")}
-          </span>
-          <select
-            aria-labelledby="page-label"
-            value={pageSize}
-            onChange={(event) => choosePageSize(event.target.value as PageSize)}
-          >
-            <option value="a4">{t("page.a4")}</option>
-            <option value="a5">{t("page.a5")}</option>
-            <option value="infinite">{t("page.infinite")}</option>
-          </select>
-        </div>
-        <div className="tool-group">
-          <span className="tool-label" id="paper-label">
-            {t("paper.label")}
-          </span>
-          <select
-            aria-labelledby="paper-label"
-            value={paper.theme}
-            onChange={(event) => choosePaper({ ...paper, theme: event.target.value as PaperTheme })}
-          >
-            {(Object.keys(PAPER_THEMES) as PaperTheme[]).map((theme) => (
-              <option key={theme} value={theme}>
-                {t(`paper.${theme}`)}
-              </option>
-            ))}
-          </select>
-          <fieldset className="swatches" aria-label={t("paper.tone")}>
-            {PAPER_TONES.map((tone) => (
+                onClick={() => void annotateScreen()}
+                disabled={!overlayAvailable}
+                title={t("actions.annotateHint", { shortcut: "Ctrl+Shift+A" })}
+              >
+                {t("actions.annotate")}
+              </button>
+              <select
+                aria-label={t("language.label")}
+                title={t("language.label")}
+                value={locale}
+                onChange={(event) => void changeLocale(event.target.value as Locale)}
+              >
+                <option value="en">{t("language.english")}</option>
+                <option value="fr">{t("language.french")}</option>
+              </select>
+              <button type="button" onClick={open} disabled={!isDesktop}>
+                {t("actions.open")}
+              </button>
+              <HoverBorderGradient
+                className="primary-action__label"
+                containerClassName="primary-action"
+                onClick={save}
+                disabled={!isDesktop}
+              >
+                {t("actions.save")}
+              </HoverBorderGradient>
               <button
-                key={tone.id}
                 type="button"
-                className="swatch"
-                style={{ backgroundColor: tone.value }}
-                aria-label={t(`paper.tones.${tone.id}`)}
-                aria-pressed={paper.tone === tone.value}
-                title={t(`paper.tones.${tone.id}`)}
-                onClick={() => choosePaper({ ...paper, tone: tone.value })}
-              />
-            ))}
-            <input
-              className="color-picker"
-              type="color"
-              aria-label={t("paper.tone")}
-              title={t("paper.tone")}
-              value={paper.tone}
-              onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
-            />
-          </fieldset>
-        </div>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={tabletPanelOpen}
-          onClick={toggleTabletPanel}
-          title={t("tablet.openHint")}
-        >
-          {t("tablet.open")}
-        </button>
-        <button
-          type="button"
-          className="settings-toggle"
-          aria-expanded={settingsOpen}
-          onClick={() => {
-            setTabletPanelOpen(false);
-            setSettingsOpen(!settingsOpen);
-          }}
-        >
-          {t("palette.settings")}
-        </button>
-        {settingsOpen && (
-          <div className="settings-panel">
+                onClick={checkUpdates}
+                disabled={!isDesktop || updateChecking}
+                title={t("actions.updatesHint")}
+              >
+                {updateChecking ? t("actions.checking") : t("actions.updates")}
+              </button>
+            </div>
+          )}
+          {inks ? (
             <div className="tool-group">
-              <span className="tool-label" id="pressure-label">
-                {t("pressure.label")}
+              <span className="tool-label" id="ink-label">
+                {t("toolbar.ink")}
               </span>
-              <select
-                aria-labelledby="pressure-label"
-                value={pressure.profile}
-                onChange={(event) =>
-                  choosePressure({ ...pressure, profile: event.target.value as PressureProfile })
-                }
-              >
-                {PRESSURE_PROFILE_IDS.map((profile) => (
-                  <option key={profile} value={profile}>
-                    {t(`pressure.${profile}`)}
-                  </option>
+              <fieldset className="swatches" aria-labelledby="ink-label">
+                {COLORS.map((swatch) => (
+                  <button
+                    key={swatch.value}
+                    type="button"
+                    className="swatch"
+                    style={{ backgroundColor: swatch.value }}
+                    aria-label={t(`colors.${swatch.id}`)}
+                    aria-pressed={color === swatch.value}
+                    title={t(`colors.${swatch.id}`)}
+                    onClick={() => {
+                      chooseColor(swatch.value);
+                      setInks(false);
+                    }}
+                  />
                 ))}
-              </select>
-              <select
-                aria-label={t("pressure.curve")}
-                value={pressure.curve}
-                onChange={(event) =>
-                  choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
-                }
-              >
-                {PRESSURE_CURVES.map((curve) => (
-                  <option key={curve} value={curve}>
-                    {t(`pressure.${curve}`)}
-                  </option>
-                ))}
-              </select>
+                <input
+                  className="color-picker"
+                  type="color"
+                  aria-label={t("toolbar.customColor")}
+                  title={t("toolbar.customColor")}
+                  value={color}
+                  onChange={(event) => chooseColor(event.target.value)}
+                />
+              </fieldset>
             </div>
-            <div className="tool-group folders">
+          ) : (
+            <>
+              <div className="tool-group">
+                <button
+                  type="button"
+                  aria-pressed={shapeMode}
+                  title={t("toolbar.shapeHint")}
+                  onClick={toggleShapes}
+                >
+                  {t("toolbar.shapes", {
+                    state: shapeMode ? t("toolbar.on") : t("toolbar.off"),
+                  })}
+                </button>
+                <select
+                  aria-label={t("toolbar.shape")}
+                  value={shape}
+                  onChange={(event) => chooseShape(event.target.value as ShapeKind)}
+                >
+                  {SHAPES.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`shapes.${item}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="tool-group">
+                <span className="tool-label" id="page-label">
+                  {t("page.label")}
+                </span>
+                <select
+                  aria-labelledby="page-label"
+                  value={pageSize}
+                  onChange={(event) => choosePageSize(event.target.value as PageSize)}
+                >
+                  <option value="a4">{t("page.a4")}</option>
+                  <option value="a5">{t("page.a5")}</option>
+                  <option value="infinite">{t("page.infinite")}</option>
+                </select>
+              </div>
+              <div className="tool-group">
+                <span className="tool-label" id="paper-label">
+                  {t("paper.label")}
+                </span>
+                <select
+                  aria-labelledby="paper-label"
+                  value={paper.theme}
+                  onChange={(event) =>
+                    choosePaper({ ...paper, theme: event.target.value as PaperTheme })
+                  }
+                >
+                  {(Object.keys(PAPER_THEMES) as PaperTheme[]).map((theme) => (
+                    <option key={theme} value={theme}>
+                      {t(`paper.${theme}`)}
+                    </option>
+                  ))}
+                </select>
+                <fieldset className="swatches" aria-label={t("paper.tone")}>
+                  {PAPER_TONES.map((tone) => (
+                    <button
+                      key={tone.id}
+                      type="button"
+                      className="swatch"
+                      style={{ backgroundColor: tone.value }}
+                      aria-label={t(`paper.tones.${tone.id}`)}
+                      aria-pressed={paper.tone === tone.value}
+                      title={t(`paper.tones.${tone.id}`)}
+                      onClick={() => choosePaper({ ...paper, tone: tone.value })}
+                    />
+                  ))}
+                  <input
+                    className="color-picker"
+                    type="color"
+                    aria-label={t("paper.tone")}
+                    title={t("paper.tone")}
+                    value={paper.tone}
+                    onChange={(event) => choosePaper({ ...paper, tone: event.target.value })}
+                  />
+                </fieldset>
+              </div>
               <button
                 type="button"
-                onClick={chooseSessionFolder}
-                disabled={!isDesktop}
-                title={t("toolbar.sessionFolderTitle")}
+                aria-haspopup="dialog"
+                aria-expanded={tabletPanelOpen}
+                onClick={toggleTabletPanel}
+                title={t("tablet.openHint")}
               >
-                {t("toolbar.sessionFolder")}
+                {t("tablet.open")}
               </button>
               <button
                 type="button"
-                onClick={chooseDefaultFolder}
-                disabled={!isDesktop}
-                title={t("toolbar.defaultFolderTitle")}
+                className="settings-toggle"
+                aria-expanded={settingsOpen}
+                onClick={() => {
+                  setTabletPanelOpen(false);
+                  setSettingsOpen(!settingsOpen);
+                }}
               >
-                {t("toolbar.defaultFolder")}
+                {t("palette.settings")}
               </button>
-              <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
-                {folderLabel}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
+              {settingsOpen && (
+                <div className="settings-panel">
+                  <div className="tool-group">
+                    <span className="tool-label" id="pressure-label">
+                      {t("pressure.label")}
+                    </span>
+                    <select
+                      aria-labelledby="pressure-label"
+                      value={pressure.profile}
+                      onChange={(event) =>
+                        choosePressure({
+                          ...pressure,
+                          profile: event.target.value as PressureProfile,
+                        })
+                      }
+                    >
+                      {PRESSURE_PROFILE_IDS.map((profile) => (
+                        <option key={profile} value={profile}>
+                          {t(`pressure.${profile}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={t("pressure.curve")}
+                      value={pressure.curve}
+                      onChange={(event) =>
+                        choosePressure({ ...pressure, curve: event.target.value as PressureCurve })
+                      }
+                    >
+                      {PRESSURE_CURVES.map((curve) => (
+                        <option key={curve} value={curve}>
+                          {t(`pressure.${curve}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="tool-group folders">
+                    <button
+                      type="button"
+                      onClick={chooseSessionFolder}
+                      disabled={!isDesktop}
+                      title={t("toolbar.sessionFolderTitle")}
+                    >
+                      {t("toolbar.sessionFolder")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={chooseDefaultFolder}
+                      disabled={!isDesktop}
+                      title={t("toolbar.defaultFolderTitle")}
+                    >
+                      {t("toolbar.defaultFolder")}
+                    </button>
+                    <span className="folder" title={`${folderLabel}\n${defaultLabel}`}>
+                      {folderLabel}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {tabletPanelOpen && (
         <TabletPanel
           codes={buttonCodes}
@@ -897,102 +1072,159 @@ export function App() {
       )}
       <div
         className="workspace"
-        onPointerDownCapture={() => {
+        inert={!ready || updateBusy}
+        onPointerDownCapture={(e) => {
+          if ((e.target as Element).closest(".palette,.zoom")) return;
+          setDrawer(false);
+          setMenu(false);
+          setInks(false);
           if (settingsOpen) setSettingsOpen(false);
         }}
       >
-        <nav className="palette" aria-label={t("palette.label")}>
+        <nav
+          className="palette"
+          role="toolbar"
+          aria-label={t("toolbar.label")}
+          style={offset ? { ...offset, transform: "none" } : undefined}
+        >
+          <button
+            type="button"
+            className="grip"
+            aria-label={t("library.move")}
+            title={t("library.move")}
+            onKeyDown={(e) => {
+              const rect = e.currentTarget.parentElement?.getBoundingClientRect();
+              if (!rect) return;
+              if (e.key === "Home") {
+                setOffset(undefined);
+                return;
+              }
+              const dx = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+              const dy = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+              if (!dx && !dy) return;
+              e.preventDefault();
+              setOffset({
+                left: Math.max(0, Math.min(innerWidth - rect.width, rect.left + dx * 16)),
+                top: Math.max(0, Math.min(innerHeight - rect.height, rect.top + dy * 16)),
+              });
+            }}
+            onPointerDown={(e) => {
+              const box = e.currentTarget.parentElement?.getBoundingClientRect();
+              if (!box) return;
+              grip.current = { x: e.clientX - box.left, y: e.clientY - box.top };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const g = grip.current,
+                box = e.currentTarget.parentElement;
+              if (g && box)
+                setOffset({
+                  left: Math.max(0, Math.min(innerWidth - box.offsetWidth, e.clientX - g.x)),
+                  top: Math.max(0, Math.min(innerHeight - box.offsetHeight, e.clientY - g.y)),
+                });
+            }}
+            onLostPointerCapture={() => {
+              grip.current = null;
+            }}
+            onDoubleClick={() => setOffset(undefined)}
+          >
+            ⠿
+          </button>
           <button
             type="button"
             className="cycle-color"
-            onClick={() => runTabletAction("cycleColor")}
-            title={hint("cycleColor", t("tablet.actions.cycleColor"))}
-            aria-label={t("tablet.actions.cycleColor")}
+            onClick={() => {
+              setMenu(false);
+              setInks(!inks);
+            }}
+            title={hint("cycleColor", t("palette.colors"))}
+            aria-label={t("palette.colors")}
           >
             <span className="radial-swatch" style={{ backgroundColor: color }} />
-            {t("palette.colors")} ↻
           </button>
-          <button
-            type="button"
-            onClick={() => runTabletAction("cycleTool")}
-            title={hint("cycleTool", t("tablet.actions.cycleTool"))}
-          >
-            {t("tablet.actions.cycleTool")} ↻
-          </button>
-          {(["highlighter", "pencil"] as const).map((item) => (
+          {(["pen", "pencil", "highlighter", "eraser"] as const).map((item) => (
             <button
               type="button"
               key={item}
               aria-pressed={tool === item}
               title={hint(item, t(`palette.${item}`))}
-              onClick={() => chooseTool(item)}
+              aria-label={t(`palette.${item}`)}
+              onClick={() => {
+                setMenu(false);
+                setInks(tool === item && !inks);
+                chooseTool(item);
+              }}
             >
-              {t(`palette.${item}`)}
+              <ToolIcon name={item} />
             </button>
           ))}
           <button
             type="button"
-            aria-pressed={tool === "pen"}
-            title={hint("pen", t("palette.penHint"))}
-            onClick={() => chooseTool("pen")}
-          >
-            {t("palette.pen")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={tool === "eraser"}
-            title={hint("eraser", t("palette.eraserHint"))}
-            onClick={() => chooseTool("eraser")}
-          >
-            {t("palette.eraser")}
-          </button>
-          <button
-            type="button"
             className="add-note"
+            aria-label={t("palette.note")}
             title={hint("note", t("palette.note"))}
             onClick={addNote}
           >
-            {t("palette.note")}
+            <ToolIcon name="note" />
           </button>
           <button
             type="button"
             onClick={undo}
+            aria-label={t("palette.undo")}
             disabled={!canUndo}
             title={hint("undo", t("palette.undoHint"))}
           >
-            {t("palette.undo")}
+            <ToolIcon name="undo" />
           </button>
-          <div className="zoom">
-            <button
-              type="button"
-              aria-label={t("palette.zoomOut")}
-              title={hint("zoomOut", t("palette.zoomOut"))}
-              disabled={zoom <= 0.25}
-              onClick={() => runTabletAction("zoomOut")}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              title={hint("resetZoom", t("palette.reset"))}
-              onClick={() => runTabletAction("resetZoom")}
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              aria-label={t("palette.zoomIn")}
-              title={hint("zoomIn", t("palette.zoomIn"))}
-              disabled={zoom >= 4}
-              onClick={() => runTabletAction("zoomIn")}
-            >
-              +
-            </button>
-          </div>
         </nav>
+        <div className="zoom">
+          <button
+            type="button"
+            aria-label={t("tablet.actions.fitPage")}
+            title={t("tablet.actions.fitPage")}
+            onClick={() => runTabletAction("fitPage")}
+          >
+            ⊡
+          </button>
+          <button
+            type="button"
+            aria-label={t("palette.zoomOut")}
+            title={hint("zoomOut", t("palette.zoomOut"))}
+            disabled={zoom <= 0.25}
+            onClick={() => runTabletAction("zoomOut")}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            title={hint("resetZoom", t("palette.reset"))}
+            onClick={() => runTabletAction("resetZoom")}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            aria-label={t("palette.zoomIn")}
+            title={hint("zoomIn", t("palette.zoomIn"))}
+            disabled={zoom >= 4}
+            onClick={() => runTabletAction("zoomIn")}
+          >
+            +
+          </button>
+        </div>
         <div className="paper-shell">
           <div className="sheet">
-            <canvas ref={canvasRef} className="paper" aria-label={t("toolbar.inkPage")} />
+            <canvas
+              ref={canvasRef}
+              className="paper"
+              aria-label={t("toolbar.inkPage")}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === "pen")
+                  return;
+                setRadial({ x: e.clientX, y: e.clientY });
+              }}
+            />
             {notes.map((note) => (
               <Sticky
                 key={note.id}
@@ -1021,6 +1253,31 @@ export function App() {
   );
 }
 
+const paths = {
+  pen: "M3 21l3-12 8-3 4 4-3 8-12 3 8-8M14 6l3-3 4 4-3 3",
+  highlighter: "M14 3l7 7-9 9-7-7zM7 14l-4 5h6l1-2M3 22h17",
+  eraser: "M3 13L14 2l8 8-11 11H8l-5-5zM8 8l8 8M10 21h11",
+  pencil: "M3 21l1-5L17 3l4 4-13 13zM14 6l4 4",
+  note: "M4 3h16v11l-7 7H4zM13 21v-7h7",
+  undo: "M9 5l-6 6 6 6M3 11h11q7 0 7 8",
+};
+function ToolIcon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="21"
+      height="21"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
 const PAPER_STORAGE = "folio.paper.style";
 
 /** Reads the saved sheet style, falling back to the cosy ruled default. */

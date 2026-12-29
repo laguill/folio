@@ -683,6 +683,237 @@ button:hover:not(:disabled) {
   display: none;
 }
 
+/* Keep the sheet mounted while transient controls open and close. */
+.app {
+  grid-template-rows: minmax(0, 1fr);
+  background: #edece9;
+}
+.app .workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app:not(.app--bare) .paper-shell {
+  margin: 76px 12px 62px;
+}
+.app .palette,
+.zoom,
+.pager,
+.library-open,
+.page-menu,
+.focus-page,
+.page-options,
+.books,
+.app .naming {
+  --folio-ink: #30283d;
+  --folio-muted: #6b6379;
+  --folio-line: #28203c12;
+  position: fixed;
+  z-index: 5;
+  color-scheme: light;
+  color: var(--folio-ink);
+  background: #fff;
+  border: 1px solid #25203b14;
+  box-shadow:
+    0 6px 25px #21194210,
+    0 1px 4px #2119420a;
+  border-radius: 16px;
+  padding: 5px;
+  margin: 0;
+}
+.app .naming {
+  margin: auto;
+  padding: 20px;
+}
+.app .naming::backdrop {
+  background: #24203655;
+}
+.books input,
+.app .naming input {
+  display: block;
+  width: 100%;
+  font: inherit;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid #dedbe7;
+  border-radius: 10px;
+}
+.app .palette {
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  flex-direction: row;
+  gap: 2px;
+  max-width: 98vw;
+}
+.app .palette button,
+.app .pager button,
+.app .zoom button,
+.library-open,
+.focus-page {
+  min-width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: 0;
+}
+.app .palette button[aria-pressed="true"],
+.books [aria-current="page"] {
+  background: #eae4ff;
+  color: #6542cd;
+}
+.app .palette .add-note {
+  color: #8f6313;
+  background: #fff2b7;
+}
+.palette .grip {
+  cursor: grab;
+  touch-action: none;
+}
+.library-open,
+.focus-page,
+.page-menu {
+  top: 18px;
+}
+.library-open {
+  left: 12px;
+}
+.page-menu {
+  left: 56px;
+  max-width: calc(50vw - 245px);
+  height: 38px;
+  padding-inline: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.focus-page {
+  right: 12px;
+  font-size: 20px;
+}
+.zoom,
+.pager {
+  bottom: 8px;
+  display: flex;
+}
+.zoom {
+  right: 12px;
+}
+.pager {
+  left: 12px;
+}
+.page-options,
+.books {
+  top: 65px;
+  left: 12px;
+  width: min(395px, 95vw);
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  padding: 16px;
+  z-index: 9;
+}
+.page-options {
+  display: grid;
+  gap: 14px;
+}
+.page-options select {
+  background: #f6f4fa;
+}
+.page-options .tool-group,
+.page-options .actions,
+.page-options .swatches {
+  flex-wrap: wrap;
+}
+.page-options .settings-panel {
+  position: static;
+  background: #faf9fc;
+  box-shadow: none;
+  width: 100%;
+  padding: 8px;
+}
+.ink-options {
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 96vw);
+}
+.books {
+  width: min(315px, 94vw);
+  top: 8px;
+  max-height: calc(100dvh - 16px);
+}
+.books div {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.books div > :first-child {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.books .leaf {
+  margin-left: 14px;
+}
+.app .books button {
+  border: none;
+  padding: 9px;
+}
+.books section {
+  margin-bottom: 14px;
+}
+.books :where(section > div:first-child) button:first-child {
+  font-weight: 600;
+}
+.app .status {
+  position: fixed;
+  bottom: 15px;
+  left: 190px;
+  right: 190px;
+  text-align: center;
+  background: #edece9;
+  color: #615971;
+  border: 0;
+  pointer-events: none;
+}
+.app--bare :is(.palette, .library-open, .pager, .page-menu, .books, .page-options, .zoom) {
+  display: none;
+}
+.app--bare .focus-page {
+  opacity: 0.42;
+}
+@media (max-width: 820px) {
+  .app .palette {
+    top: 62px;
+  }
+  .page-menu {
+    max-width: calc(100vw - 124px);
+  }
+  .app:not(.app--bare) .paper-shell {
+    margin-top: 120px;
+  }
+  .ink-options {
+    top: 116px;
+  }
+  .app .status {
+    left: 0;
+    right: 0;
+    bottom: 56px;
+    padding: 1px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 365px) {
+  .app .pager button,
+  .app .zoom button {
+    min-width: 28px;
+  }
+  .app .palette button {
+    min-width: 32px;
+  }
+}
+
 .radial {
   --half: min(174px, 49vmin);
   position: fixed;

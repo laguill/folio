@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { StickyNote } from "../folio";
 
-const colors = ["#fff1a8", "#c5f3d9", "#cde8ff", "#ffd1df"];
+const colors = ["#fff1a8", "#c5f3d9", "#cde8ff", "#ffd1df", "#e4d7ff"];
 const width = 196;
 const height = 152;
 
@@ -14,7 +14,12 @@ function position(canvas: HTMLCanvasElement, zoom: number, x: number, y: number)
   };
 }
 
-export function newNote(canvas: HTMLCanvasElement, zoom: number, count: number): StickyNote {
+export function newNote(
+  canvas: HTMLCanvasElement,
+  zoom: number,
+  count: number,
+  at?: { x: number; y: number } | null,
+): StickyNote {
   const rect = canvas.getBoundingClientRect();
   const view = canvas.closest(".paper-shell")?.getBoundingClientRect() ?? rect;
   const offset = (count % 5) * 20;
@@ -24,7 +29,12 @@ export function newNote(canvas: HTMLCanvasElement, zoom: number, count: number):
     id: crypto.randomUUID(),
     text: "",
     color: colors[count % colors.length],
-    ...position(canvas, zoom, x, y),
+    ...position(
+      canvas,
+      zoom,
+      at ? (at.x - rect.left) / zoom - width / 2 : x,
+      at ? (at.y - rect.top) / zoom - height / 2 : y,
+    ),
   };
 }
 

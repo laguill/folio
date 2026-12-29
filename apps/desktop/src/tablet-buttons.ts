@@ -12,6 +12,9 @@ export type TabletAction =
   | "eraseHold"
   | "note"
   | "zoomIn"
+  | "previousPage"
+  | "nextPage"
+  | "fitPage"
   | "zoomOut"
   | "resetZoom"
   | "focus"
@@ -33,6 +36,9 @@ export const TABLET_ACTIONS: readonly TabletAction[] = [
   "eraseHold",
   "note",
   "zoomIn",
+  "previousPage",
+  "nextPage",
+  "fitPage",
   "zoomOut",
   "resetZoom",
   "focus",

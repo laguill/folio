@@ -452,6 +452,52 @@ fn is_flatpak() -> bool {
     std::env::var_os("FLATPAK_ID").is_some()
 }
 
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let parent = path.parent().ok_or("Missing parent folder")?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    file.write_all(bytes).map_err(|e| e.to_string())?;
+    match fs::metadata(path) {
+        Ok(metadata) => file
+            .as_file()
+            .set_permissions(metadata.permissions())
+            .map_err(|e| e.to_string())?,
+        Err(e) if e.kind() == ErrorKind::NotFound => (),
+        Err(e) => return Err(e.to_string()),
+    }
+    file.as_file().sync_all().map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn notebook_index(
+    app: tauri::AppHandle,
+    folder: Option<String>,
+    expected: Option<String>,
+    data: Option<String>,
+) -> Result<(String, Option<String>), String> {
+    let page = page_file(&app, folder)?;
+    let path = page.with_file_name("folio-notebooks.json");
+    let current = match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(text) = data {
+        if current != expected {
+            return Err("Notebook list changed on disk. Reopen Folio.".into());
+        }
+        replace_file(&path, text.as_bytes())?;
+    }
+    Ok((
+        page.with_file_name("folio-pages")
+            .to_string_lossy()
+            .into_owned(),
+        current,
+    ))
+}
+
 #[tauri::command]
 fn save_page(app: tauri::AppHandle, page: Page, folder: Option<String>) -> Result<String, String> {
     let path = page_file(&app, folder)?;
@@ -462,7 +508,7 @@ fn save_page(app: tauri::AppHandle, page: Page, folder: Option<String>) -> Resul
         }
     }
     let bytes = page.to_bytes().map_err(|error| error.to_string())?;
-    fs::write(&path, bytes).map_err(|error| error.to_string())?;
+    replace_file(&path, &bytes)?;
     Ok(path.display().to_string())
 }
 
@@ -627,12 +673,14 @@ fn main() {
             }
             // The hidden overlay is still a window. Closing the notebook must
             // not leave a headless Folio process behind.
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            // The webview can prevent a close while writing the current page.
+            if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.app_handle().exit(0);
             }
         })
         .invoke_handler(tauri::generate_handler![
             is_flatpak,
+            notebook_index,
             save_page,
             load_page,
             load_preferences,
@@ -674,6 +722,32 @@ mod tests {
             "#dc2626",
         ));
         session
+    }
+
+    #[test]
+    fn interrupted_writes_do_not_block_future_saves() {
+        let dir = scratch("pending");
+        let path = dir.join(PAGE_FILE_NAME);
+        replace_file(&path, b"original").unwrap();
+        let pending = path.with_extension("folio-pending");
+        fs::write(&pending, b"interrupted").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        replace_file(&path, b"replacement").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o640
+            );
+        }
+        assert_eq!(fs::read(&pending).unwrap(), b"interrupted");
+        assert_eq!(fs::read(&path).unwrap(), b"replacement");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
