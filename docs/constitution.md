@@ -5,7 +5,12 @@ These rules are non-negotiable unless an ADR records the exception and the user 
 ## Product
 
 Folio is a handwriting notebook for Linux and Windows that turns pages into searchable Markdown
-in the user's vault. The writing experience is the product; integrations are secondary.
+in the user's vault. The writing experience takes priority over integrations.
+
+The long-term goal is a local knowledge workspace where users can connect notes,
+edit handwriting and publish computations. [ADR 0005](adr/0005-document-architecture.md)
+defines the file boundaries. The [roadmap](roadmap.md) separates future capabilities
+from the initial writing loop.
 
 ## Local-first
 
@@ -42,6 +47,9 @@ consequence of missing the gate. `docs/perf.md` defines how the numbers are prod
 - Document format is versioned and documented.
 - Unreadable files are never overwritten.
 - Imports and exports round-trip without silent data loss.
+- Existing vaults must remain usable without mandatory migration. Preserve source
+  outside the edit, including unfamiliar syntax and reviewed OCR text.
+- Opening or indexing a document must never execute its contents.
 
 ## Licences
 
