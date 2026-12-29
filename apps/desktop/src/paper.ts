@@ -141,6 +141,21 @@ export class Paper {
     this.canvas.removeEventListener("contextmenu", this.contextmenu);
   }
 
+  busy() {
+    return !!this.live || !!this.erasing;
+  }
+
+  fitPage() {
+    if (!this.shell) return;
+    this.setZoom(
+      Math.min(
+        this.shell.clientWidth / this.page.width,
+        this.shell.clientHeight / this.page.height,
+      ),
+    );
+    this.shell.scrollTo(0, 0);
+  }
+
   toPage(): Page {
     return {
       ...this.page,

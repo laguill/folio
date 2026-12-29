@@ -1,6 +1,15 @@
 import type { MessageCatalog } from "./en";
 
 const fr: MessageCatalog = {
+  library: {
+    title: "Mes carnets",
+    add: "Nouvelle page",
+    newBook: "Nouveau carnet",
+    rename: "Renommer",
+    search: "Rechercher un titre",
+    move: "Déplacer les outils",
+    menu: "Menu de la page",
+  },
   app: {
     tagline: "Écrivez à la vitesse de la pensée",
   },
@@ -131,6 +140,9 @@ const fr: MessageCatalog = {
       eraseHold: "Gommer en maintenant",
       note: "Ajouter un post-it",
       zoomIn: "Zoom avant",
+      previousPage: "Page précédente",
+      nextPage: "Page suivante",
+      fitPage: "Page entière",
       zoomOut: "Zoom arrière",
       resetZoom: "Zoom à 100 %",
       focus: "Papier seul",

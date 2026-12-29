@@ -452,6 +452,48 @@ fn is_flatpak() -> bool {
     std::env::var_os("FLATPAK_ID").is_some()
 }
 
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let temp = path.with_extension("folio-pending");
+    let mut file = fs::File::create_new(&temp).map_err(|e| e.to_string())?;
+    let written = file.write_all(bytes).and_then(|_| file.sync_all());
+    drop(file);
+    written
+        .and_then(|_| fs::rename(&temp, path))
+        .map_err(|error| {
+            let _ = fs::remove_file(temp);
+            error.to_string()
+        })
+}
+
+#[tauri::command]
+fn notebook_index(
+    app: tauri::AppHandle,
+    folder: Option<String>,
+    expected: Option<String>,
+    data: Option<String>,
+) -> Result<(String, Option<String>), String> {
+    let page = page_file(&app, folder)?;
+    let path = page.with_file_name("folio-notebooks.json");
+    let current = match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(text) = data {
+        if current != expected {
+            return Err("Notebook list changed on disk. Reopen Folio.".into());
+        }
+        replace_file(&path, text.as_bytes())?;
+    }
+    Ok((
+        page.with_file_name("folio-pages")
+            .to_string_lossy()
+            .into_owned(),
+        current,
+    ))
+}
+
 #[tauri::command]
 fn save_page(app: tauri::AppHandle, page: Page, folder: Option<String>) -> Result<String, String> {
     let path = page_file(&app, folder)?;
@@ -462,7 +504,7 @@ fn save_page(app: tauri::AppHandle, page: Page, folder: Option<String>) -> Resul
         }
     }
     let bytes = page.to_bytes().map_err(|error| error.to_string())?;
-    fs::write(&path, bytes).map_err(|error| error.to_string())?;
+    replace_file(&path, &bytes)?;
     Ok(path.display().to_string())
 }
 
@@ -633,6 +675,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             is_flatpak,
+            notebook_index,
             save_page,
             load_page,
             load_preferences,

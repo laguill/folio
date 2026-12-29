@@ -116,6 +116,18 @@ const tauri = (
 /** True when the page runs inside the Tauri shell. */
 export const isDesktop = typeof tauri?.core?.invoke === "function";
 
+export async function notebookIndex(
+  folder: string | null,
+  expected: string | null = null,
+  data: string | null = null,
+): Promise<[string, string | null]> {
+  if (!tauri?.core?.invoke) return ["", null];
+  return (await tauri.core.invoke("notebook_index", { folder, expected, data })) as [
+    string,
+    string | null,
+  ];
+}
+
 export function newPage(width: number, height: number): Page {
   return { format: PAGE_FORMAT, version: PAGE_VERSION, width, height, strokes: [] };
 }

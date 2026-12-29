@@ -33,6 +33,7 @@ describe("App", () => {
   it("shows the ink page and keeps persistence behind the desktop shell", () => {
     render(<App />);
     expect(screen.getByLabelText("Ink page")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Page menu" }));
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("button", { name: "Folder…" })).toBeDisabled();
@@ -47,11 +48,14 @@ describe("App", () => {
   it("selects an ink colour and enables the shape controls on demand", () => {
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Colour" }));
     const red = screen.getByRole("button", { name: "Red" });
     fireEvent.click(red);
-    expect(red).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Colour" }));
+    expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Custom ink colour")).toHaveValue("#dc2626");
 
+    fireEvent.click(screen.getByRole("button", { name: "Page menu" }));
     const toggle = screen.getByRole("button", { name: "Shapes: off" });
     const shape = screen.getByRole("combobox", { name: "Shape" });
     expect(shape).toBeEnabled();
@@ -67,6 +71,7 @@ describe("App", () => {
 
   it("persists the pressure profile and curve", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Page menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const profile = screen.getByRole("combobox", { name: "Pressure" });
     const curve = screen.getByRole("combobox", { name: "Pressure curve" });
@@ -85,6 +90,7 @@ describe("App", () => {
     const instances = paperState.instances;
     render(<App />);
     const canvas = screen.getByLabelText("Ink page");
+    fireEvent.click(screen.getByRole("button", { name: "Page menu" }));
     expect(paperState.instances).toBe(instances + 1);
 
     fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
@@ -105,6 +111,7 @@ describe("App", () => {
 
   it("lists tablet buttons, saves assignments and resets to defaults", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Page menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Tablet and stylus" }));
 
     const key1 = screen.getByRole("combobox", { name: "Tablet key 1" });
@@ -124,6 +131,7 @@ describe("App", () => {
   it("restores the saved locale on the next launch", async () => {
     localStorage.setItem("folio.locale", "fr");
     render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Menu de la page" }));
 
     expect(await screen.findByRole("button", { name: "Enregistrer" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Langue" })).toHaveValue("fr");

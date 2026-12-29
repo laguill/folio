@@ -1,4 +1,13 @@
 const en = {
+  library: {
+    title: "Notebooks",
+    add: "New page",
+    newBook: "New notebook",
+    rename: "Rename",
+    search: "Search titles",
+    move: "Move tools",
+    menu: "Page menu",
+  },
   app: {
     tagline: "Write at the speed of thought",
   },
@@ -129,6 +138,9 @@ const en = {
       eraseHold: "Erase while held",
       note: "Add sticky note",
       zoomIn: "Zoom in",
+      previousPage: "Previous page",
+      nextPage: "Next page",
+      fitPage: "Fit page",
       zoomOut: "Zoom out",
       resetZoom: "Reset zoom",
       focus: "Paper only",
