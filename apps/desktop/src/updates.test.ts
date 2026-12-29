@@ -22,29 +22,27 @@ describe("checkForUpdates", () => {
   });
 
   it("routes Flatpak installs to the package manager without running the native installer", async () => {
-    const downloadAndInstall = vi.fn();
+    const invoke = vi.fn().mockResolvedValue(true);
+    const check = vi.fn();
     vi.stubGlobal("__TAURI__", {
-      core: { invoke: vi.fn().mockResolvedValue(true) },
-      updater: {
-        check: vi.fn().mockResolvedValue({
-          version: "0.5.2",
-          body: "Flatpak release",
-          downloadAndInstall,
-        }),
-      },
+      core: { invoke },
+      updater: { check },
     });
     vi.resetModules();
 
     const { checkForUpdates } = await import("./folio");
     const update = await checkForUpdates();
 
-    expect(update).toMatchObject({
-      version: "0.5.2",
-      notes: "Flatpak release",
-      managedBy: "flatpak",
-    });
-    await expect(update?.install(() => {})).rejects.toThrow();
-    expect(downloadAndInstall).not.toHaveBeenCalled();
+    expect(update).toBe("flatpak");
+    expect(invoke.mock.calls).toEqual([["is_flatpak"], ["flatpak_update"]]);
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing portal without attempting the AppImage updater", async () => {
+    const invoke = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error("offline"));
+    vi.stubGlobal("__TAURI__", { core: { invoke } });
+    const { checkForUpdates } = await import("./folio");
+    await expect(checkForUpdates()).rejects.toMatchObject({ messageKey: "errors.flatpakUpdate" });
   });
 
   it("downloads, reports progress and relaunches through the native plugins", async () => {
@@ -70,6 +68,7 @@ describe("checkForUpdates", () => {
     const { checkForUpdates } = await import("./folio");
     const update = await checkForUpdates();
     const events: UpdateDownloadEvent[] = [];
+    if (update === "flatpak") throw Error("Expected a native update");
     await update?.install((event) => events.push(event));
 
     expect(update).toMatchObject({ version: "0.2.0", notes: "Signed update" });

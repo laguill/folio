@@ -1,6 +1,6 @@
 [package]
 name = "folio-app"
-version = "0.6.0"
+version = "0.6.1"
 description = "Folio desktop shell: one ink page saved in the versioned gzip envelope."
 edition = "2024"
 license = "Apache-2.0"
@@ -32,6 +32,8 @@ base64 = "0.22.1"
 
 # WebKitGTK drops stylus pressure, so the Linux shell reads evdev directly.
 [target.'cfg(target_os = "linux")'.dependencies]
+# MIT, already provided by GTK. Use the sandbox's Flatpak portal over D-Bus.
+gio = "0.18"
 folio-pen = { path = "../../../crates/folio-pen" }
 # Preflight the X11 connection before loading the global-hotkey plugin, whose
 # setup error would otherwise abort startup on a Wayland-only session.

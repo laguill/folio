@@ -80,7 +80,6 @@ export type UpdateDownloadEvent =
 export type AvailableUpdate = {
   version: string;
   notes: string | null;
-  managedBy?: "flatpak";
   install: (onProgress: (event: UpdateDownloadEvent) => void) => Promise<void>;
 };
 
@@ -196,39 +195,28 @@ export async function emitLocaleChanged(locale: "en" | "fr"): Promise<void> {
   }
 }
 
-/**
- * Checks the configured release feed. Returns null when there is no newer version.
- * The native update object stays behind this wrapper so the UI can report
- * progress and then relaunch through the process plugin.
- */
-async function isFlatpakInstall(): Promise<boolean> {
-  if (!tauri?.core?.invoke) return false;
-  try {
-    return (await tauri.core.invoke("is_flatpak")) === true;
-  } catch {
-    return false;
-  }
+export type FlatpakStatus = "checking" | "current" | "installed" | "failed";
+export async function onFlatpakUpdate(report: (status: FlatpakStatus) => void) {
+  return tauri?.event?.listen?.<FlatpakStatus>("flatpak-update", (event) => report(event.payload));
 }
 
-export async function checkForUpdates(): Promise<AvailableUpdate | null> {
+/** Flatpak sends the result asynchronously through the system portal. */
+export async function checkForUpdates(): Promise<AvailableUpdate | null | "flatpak"> {
+  if (tauri?.core?.invoke && (await tauri.core.invoke("is_flatpak")) === true) {
+    try {
+      await tauri.core.invoke("flatpak_update");
+    } catch {
+      throw new FolioError("errors.flatpakUpdate");
+    }
+    return "flatpak";
+  }
   const check = tauri?.updater?.check;
   if (!check) {
     if (!isDesktop) return null;
     throw new FolioError("errors.updatesUnavailable");
   }
-  const flatpak = await isFlatpakInstall();
   const update = await check();
   if (!update) return null;
-  if (flatpak) {
-    return {
-      version: update.version,
-      notes: update.body ?? null,
-      managedBy: "flatpak",
-      async install() {
-        throw new FolioError("errors.flatpakUpdate");
-      },
-    };
-  }
   return {
     version: update.version,
     notes: update.body ?? null,
