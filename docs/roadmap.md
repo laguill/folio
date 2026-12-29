@@ -1,6 +1,6 @@
 # Document roadmap
 
-[ADR 0005](adr/0005-document-architecture.md) sets the direction. Each stage
+[ADR 0006](adr/0006-document-architecture.md) sets the direction. Each stage
 below needs its own scoped change and Linux and Windows verification. The
 [writing budget](adr/0004-app-side-latency-gate.md) applies throughout.
 

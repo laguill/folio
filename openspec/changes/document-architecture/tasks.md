@@ -1,6 +1,6 @@
 ## 1. Document boundaries
 
-- [x] 1.1 Record the format decision and constitutional constraints. Verify: `git grep -n 'ADR 0005' -- docs/constitution.md docs/adr/0005-document-architecture.md`
+- [x] 1.1 Record the format decision and constitutional constraints. Verify: `git grep -n 'ADR 0006' -- docs/constitution.md docs/adr/0006-document-architecture.md`
 
 ## 2. Delivery gates
 

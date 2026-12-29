@@ -12,7 +12,7 @@ notebook manifest, editor dependency selection and runtime work separate.
 
 ## Decisions
 
-ADR 0005 assigns each editable source a single role. The constitution records
+ADR 0006 assigns each editable source a single role. The constitution records
 durable constraints; the roadmap describes evidence for each future feature.
 The original PRD retains its historical scope.
 

@@ -8,7 +8,7 @@ Folio is a handwriting notebook for Linux and Windows that turns pages into sear
 in the user's vault. The writing experience takes priority over integrations.
 
 The long-term goal is a local knowledge workspace where users can connect notes,
-edit handwriting and publish computations. [ADR 0005](adr/0005-document-architecture.md)
+edit handwriting and publish computations. [ADR 0006](adr/0006-document-architecture.md)
 defines the file boundaries. The [roadmap](roadmap.md) separates future capabilities
 from the initial writing loop.
 

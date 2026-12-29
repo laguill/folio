@@ -1,4 +1,4 @@
-# ADR 0005: Local Markdown notes with editable ink and optional Quarto
+# ADR 0006: Local Markdown notes with editable ink and optional Quarto
 
 Accepted 2026-12-29 as product direction. See the [roadmap](../roadmap.md)
 for delivery gates. This decision leaves the [page codec](../format.md) intact.
