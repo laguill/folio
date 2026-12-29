@@ -1,5 +1,40 @@
 import { expect, test } from "@playwright/test";
 
+test("Flatpak installs via the portal without a terminal or a forced restart", async ({ page }) => {
+  await page.addInitScript(() => {
+    let report: ((event: { payload: string }) => void) | undefined;
+    Object.assign(window, {
+      __TAURI__: {
+        event: {
+          listen: async (name: string, handler: typeof report) => {
+            if (name === "flatpak-update") report = handler;
+            return () => {
+              if (report === handler) report = undefined;
+            };
+          },
+        },
+        core: {
+          invoke: async (command: string) => {
+            if (command === "load_preferences") return { defaultFolder: null, locale: "en" };
+            if (command === "notebook_index") return ["pages", null];
+            if (command === "load_page") return null;
+            if (command === "is_flatpak") return true;
+            if (command === "flatpak_update") report?.({ payload: "installed" });
+            return false;
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sticky note" }).click();
+  await page.getByRole("button", { name: "Page menu" }).click();
+  await page.getByRole("button", { name: "Updates" }).click();
+  await expect(page.getByRole("status")).toContainText("next time you open Folio");
+  await expect(page.locator("body")).not.toContainText("flatpak update");
+  await expect(page.locator("textarea")).toHaveCount(1);
+});
+
 test("an unreadable notebook allows recovery through a different folder", async ({ page }) => {
   await page.addInitScript(() => {
     Object.assign(window, {

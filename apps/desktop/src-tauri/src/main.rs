@@ -10,6 +10,9 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+#[cfg(target_os = "linux")]
+mod flatpak;
+
 const PAGE_FILE_NAME: &str = "page.folio";
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const OVERLAY_LABEL: &str = "overlay";
@@ -449,7 +452,18 @@ fn set_locale(app: tauri::AppHandle, locale: String) -> Result<Preferences, Stri
 
 #[tauri::command]
 fn is_flatpak() -> bool {
-    std::env::var_os("FLATPAK_ID").is_some()
+    cfg!(target_os = "linux") && std::env::var("FLATPAK_ID").as_deref() == Ok("com.laguill.folio")
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn flatpak_update(app: tauri::AppHandle) -> Result<(), String> {
+    if !is_flatpak() {
+        return Err("Not a Flatpak installation".into());
+    }
+    let handle = app.clone();
+    app.run_on_main_thread(move || flatpak::request(handle))
+        .map_err(|error| error.to_string())
 }
 
 fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -680,6 +694,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             is_flatpak,
+            #[cfg(target_os = "linux")]
+            flatpak_update,
             notebook_index,
             save_page,
             load_page,

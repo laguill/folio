@@ -35,20 +35,22 @@ chmod +x Folio_0.3.0_amd64.AppImage
 ```
 
 The AppImage is the only Linux package that uses the built-in Tauri updater. DEB, RPM and Flatpak
-installations update through their package manager or `flatpak update`.
+installations use the system package manager. Folio requests Flatpak updates automatically.
 
 ### Flatpak, per-user, no root
 
 The release workflow builds the Flatpak from the `.deb` it just produced, signs the repository, and
-publishes it at `https://laguill.github.io/folio/`. Add the repository once, then install or update
+publishes it at `https://laguill.github.io/folio/`. Add the repository once, then install
 through Flatpak:
 
 ```bash
 flatpak remote-add --user --if-not-exists folio \
   https://laguill.github.io/folio/folio.flatpakrepo
 flatpak install --user -y folio com.laguill.folio
-flatpak update --user com.laguill.folio
 ```
+
+Starting with 0.6.1, allow the system update prompt if shown. Updates take effect on the
+next launch. For older builds, use your desktop software manager to update Folio once.
 
 Launch it with:
 

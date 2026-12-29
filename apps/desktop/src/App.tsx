@@ -18,6 +18,7 @@ import {
   isDesktop,
   loadPreferences,
   newPage,
+  onFlatpakUpdate,
   onTabletButton,
   type Page,
   pickFolder,
@@ -264,10 +265,29 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!isDesktop || !import.meta.env.PROD) return;
-    void checkForUpdates()
+    if (!isDesktop) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    void onFlatpakUpdate((state) => {
+      if (!active) return;
+      const messages = {
+        checking: "actions.checking",
+        installed: "update.flatpakReady",
+        current: "status.upToDate",
+        failed: "errors.flatpakUpdate",
+      } as const;
+      if (Object.hasOwn(messages, state)) setStatus({ kind: "key", key: messages[state] });
+    })
+      .then((unlisten) => {
+        if (!active) {
+          unlisten?.();
+          return null;
+        }
+        stop = unlisten;
+        return import.meta.env.PROD ? checkForUpdates() : null;
+      })
       .then((available) => {
-        if (!available) return;
+        if (!active || !available || available === "flatpak") return;
         setUpdate(available);
         setStatus({
           kind: "key",
@@ -275,9 +295,13 @@ export function App() {
           values: { version: available.version },
         });
       })
-      .catch(() => {
-        // An offline launch must not interrupt writing.
+      .catch((error: unknown) => {
+        if (active && error instanceof FolioError) setStatus(errorStatus(error));
       });
+    return () => {
+      active = false;
+      stop?.();
+    };
   }, []);
 
   function display(store: Library, next: Catalog, data: Page | null) {
@@ -538,6 +562,7 @@ export function App() {
     setUpdateChecking(true);
     try {
       const available = await checkForUpdates();
+      if (available === "flatpak") return;
       if (!available) {
         setStatus({ kind: "key", key: "status.upToDate" });
         return;
