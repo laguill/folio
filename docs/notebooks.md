@@ -13,7 +13,7 @@ The desktop shell periodically saves edits and flushes before changing pages.
 Closing the main window requests a final save if dirty. A failed save stops
 the close or page turn; check the status and retry after resolving the error.
 Use one writer at a time. If the manifest changes externally, reopen the library.
-If a crash leaves a `.folio-pending` file, back up both copies before recovery.
+Writes use unique temporary files in the destination directory and replace the target after syncing.
 The web preview keeps pages in memory only. Switching pages clears undo history.
 
 Open the top-left sidebar to search titles, add pages and rename entries. Use

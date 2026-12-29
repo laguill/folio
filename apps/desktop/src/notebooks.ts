@@ -23,8 +23,12 @@ export function decodeCatalog(text: string): Catalog {
       )
         throw Error("Invalid page ID");
       if (
-        p.style &&
-        (!Object.hasOwn(PAPER_THEMES, p.style.theme) || typeof p.style.tone !== "string")
+        p.style !== undefined &&
+        (!p.style ||
+          typeof p.style !== "object" ||
+          typeof p.style.theme !== "string" ||
+          !Object.hasOwn(PAPER_THEMES, p.style.theme) ||
+          typeof p.style.tone !== "string")
       )
         throw Error("Invalid paper");
       if (p.zoom !== undefined && (!Number.isFinite(p.zoom) || p.zoom < 0.25 || p.zoom > 4))

@@ -146,7 +146,7 @@ export class Paper {
   }
 
   fitPage() {
-    if (!this.shell) return;
+    if (!this.shell || this.busy()) return;
     this.setZoom(
       Math.min(
         this.shell.clientWidth / this.page.width,

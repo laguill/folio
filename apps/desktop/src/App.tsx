@@ -127,6 +127,7 @@ export function App() {
   const locked = useRef(false);
   const failedSave = useRef(-1);
   const [ready, setReady] = useState(!isDesktop);
+  const [unavailable, setUnavailable] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [inks, setInks] = useState(false);
@@ -202,6 +203,8 @@ export function App() {
         }
       })
       .catch((error: unknown) => {
+        if (paperRef.current !== paper) return;
+        setUnavailable(true);
         setStatus(errorStatus(error));
       });
     return () => {
@@ -304,6 +307,7 @@ export function App() {
     setDirty(false);
     setCanUndo(false);
     setReady(true);
+    setUnavailable(false);
     setStatus({ kind: "key", key: "status.opened", values: { count: data?.strokes.length ?? 0 } });
   }
 
@@ -314,8 +318,8 @@ export function App() {
     if (surface === paperRef.current) display(store, next, data);
   }
 
-  async function transaction(work: () => Promise<void>) {
-    if (locked.current || !ready || paperRef.current?.busy()) return false;
+  async function transaction(work: () => Promise<void>, recover = false) {
+    if (locked.current || (!ready && !recover) || paperRef.current?.busy()) return false;
     locked.current = true;
     const started = revision.current;
     try {
@@ -353,7 +357,9 @@ export function App() {
       } else if (switching) data = await store.load(target.id);
       await store.commit(next);
       if (before !== revision.current || surface.busy()) {
-        setCatalog({ ...next, active: leaf.id });
+        const restored = { ...next, active: leaf.id };
+        await store.commit(restored);
+        setCatalog(restored);
         return;
       }
       if (switching) display(store, next, data);
@@ -503,13 +509,19 @@ export function App() {
       if (!surface) return;
       setReady(false);
       try {
-        if (dirty) await library.current.save(leaf.id, surface.toPage());
+        if (ready) {
+          const next = structuredClone(catalog);
+          Object.assign(current(next).leaf, { style: paper, zoom });
+          if (dirty) await library.current.save(leaf.id, surface.toPage());
+          await library.current.commit(next);
+          setCatalog(next);
+        }
         await loadLibrary(selected, surface);
         if (persist) setDefaultFolder((await saveDefaultFolder(selected)).defaultFolder);
       } finally {
-        setReady(true);
+        if (ready) setReady(true);
       }
-    });
+    }, unavailable);
   }
   async function changeLocale(locale: Locale) {
     localeTouchedRef.current = true;
@@ -571,6 +583,7 @@ export function App() {
   }
 
   function choosePageSize(next: PageSize) {
+    if (!ready || paperRef.current?.busy()) return;
     revision.current++;
     setDirty(true);
     setPageSizeState(next);
@@ -579,6 +592,7 @@ export function App() {
   }
 
   function choosePaper(next: PaperStyle) {
+    if (!ready) return;
     revision.current++;
     setDirty(true);
     setPaper(next);
@@ -1078,6 +1092,22 @@ export function App() {
             className="grip"
             aria-label={t("library.move")}
             title={t("library.move")}
+            onKeyDown={(e) => {
+              const rect = e.currentTarget.parentElement?.getBoundingClientRect();
+              if (!rect) return;
+              if (e.key === "Home") {
+                setOffset(undefined);
+                return;
+              }
+              const dx = Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+              const dy = Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+              if (!dx && !dy) return;
+              e.preventDefault();
+              setOffset({
+                left: Math.max(0, Math.min(innerWidth - rect.width, rect.left + dx * 16)),
+                top: Math.max(0, Math.min(innerHeight - rect.height, rect.top + dy * 16)),
+              });
+            }}
             onPointerDown={(e) => {
               const box = e.currentTarget.parentElement?.getBoundingClientRect();
               if (!box) return;

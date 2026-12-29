@@ -454,16 +454,20 @@ fn is_flatpak() -> bool {
 
 fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
-    let temp = path.with_extension("folio-pending");
-    let mut file = fs::File::create_new(&temp).map_err(|e| e.to_string())?;
-    let written = file.write_all(bytes).and_then(|_| file.sync_all());
-    drop(file);
-    written
-        .and_then(|_| fs::rename(&temp, path))
-        .map_err(|error| {
-            let _ = fs::remove_file(temp);
-            error.to_string()
-        })
+    let parent = path.parent().ok_or("Missing parent folder")?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    file.write_all(bytes).map_err(|e| e.to_string())?;
+    match fs::metadata(path) {
+        Ok(metadata) => file
+            .as_file()
+            .set_permissions(metadata.permissions())
+            .map_err(|e| e.to_string())?,
+        Err(e) if e.kind() == ErrorKind::NotFound => (),
+        Err(e) => return Err(e.to_string()),
+    }
+    file.as_file().sync_all().map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -721,17 +725,27 @@ mod tests {
     }
 
     #[test]
-    fn pending_write_never_truncates_the_saved_page() {
+    fn interrupted_writes_do_not_block_future_saves() {
         let dir = scratch("pending");
         let path = dir.join(PAGE_FILE_NAME);
         replace_file(&path, b"original").unwrap();
         let pending = path.with_extension("folio-pending");
         fs::write(&pending, b"interrupted").unwrap();
-        assert!(replace_file(&path, b"replacement").is_err());
-        assert_eq!(fs::read(&path).unwrap(), b"original");
-        assert_eq!(fs::read(&pending).unwrap(), b"interrupted");
-        fs::remove_file(pending).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        }
         replace_file(&path, b"replacement").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o640
+            );
+        }
+        assert_eq!(fs::read(&pending).unwrap(), b"interrupted");
         assert_eq!(fs::read(&path).unwrap(), b"replacement");
         let _ = fs::remove_dir_all(dir);
     }

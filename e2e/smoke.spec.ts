@@ -1,5 +1,38 @@
 import { expect, test } from "@playwright/test";
 
+test("an unreadable notebook allows recovery through a different folder", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI__: {
+        dialog: { open: async () => "recovery" },
+        core: {
+          invoke: async (command: string, args: Record<string, unknown> = {}) => {
+            if (command === "load_preferences") return { defaultFolder: "broken", locale: "en" };
+            if (command === "notebook_index")
+              return ["pages", args.folder === "broken" ? "{}" : null];
+            if (command === "load_page") return null;
+            return false;
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("status")).toContainText("Unsupported notebook");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Page menu");
+  await click("Settings");
+  await click("Folder…");
+  await expect(page.locator(".workspace")).not.toHaveAttribute("inert", "");
+  await page.keyboard.press("Escape");
+  await click("Sticky note");
+  await expect(page.locator("textarea")).toHaveCount(1);
+  const grip = page.getByRole("button", { name: "Move tools" });
+  const start = await grip.boundingBox();
+  await grip.press("ArrowRight");
+  expect((await grip.boundingBox())?.x).toBeCloseTo((start?.x ?? 0) + 16, 0);
+});
+
 test("desktop reload restores the active page and a failed save blocks navigation", async ({
   page,
 }) => {

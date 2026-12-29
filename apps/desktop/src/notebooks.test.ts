@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createLeaf, current, decodeCatalog, initialCatalog } from "./notebooks";
 
 describe("notebook index", () => {
+  it.each([false, 0, "", null, []])("rejects malformed paper settings: %j", (style) => {
+    const c = initialCatalog("Folio", "Page 1");
+    Object.assign(current(c).leaf, { style });
+    expect(() => decodeCatalog(JSON.stringify(c))).toThrow();
+  });
   it("preserves order and never derives file IDs from titles", () => {
     const c = initialCatalog("Folio", "Page 1");
     createLeaf(c, "../../notes", 0);
