@@ -352,27 +352,6 @@ button:hover:not(:disabled) {
   -webkit-line-clamp: 3;
 }
 
-.update-card__flatpak {
-  display: grid;
-  gap: 0.35rem;
-  font-size: 0.8rem;
-  color: var(--folio-muted);
-}
-
-.update-card__flatpak p {
-  margin: 0;
-}
-
-.update-card__flatpak code {
-  padding: 0.45rem 0.55rem;
-  overflow-x: auto;
-  color: var(--folio-ink);
-  background: rgba(0, 0, 0, 0.24);
-  border-radius: 0.4rem;
-  user-select: all;
-  white-space: nowrap;
-}
-
 .update-card__progress {
   width: 100%;
   height: 0.4rem;

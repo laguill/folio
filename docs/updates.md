@@ -1,6 +1,6 @@
 # Automatic updates
 
-Folio uses the Tauri updater plugin. A production build checks the GitHub Releases feed once at
+Windows and AppImage builds use the Tauri updater plugin. A production build checks the GitHub Releases feed once at
 launch, and the `Updates` toolbar action checks on demand. An available version is shown in a small
 card. Nothing is installed until the user selects `Install and restart`.
 
@@ -10,9 +10,10 @@ card. Nothing is installed until the user selects `Install and restart`.
   window. The installer exits Folio to replace it, then Folio starts again.
 - Linux: the AppImage updates in place. DEB and RPM installations update through their package
   manager. Flatpak installations update through the signed Folio Flatpak repository at
-  `https://laguill.github.io/folio/` with `flatpak update --user com.laguill.folio`; the app
-  detects the Flatpak sandbox, keeps the install button disabled, and displays that command in the
-  update card because the sandbox cannot replace its read-only installation.
+  `https://laguill.github.io/folio/`. Folio requests an update through the Flatpak portal at
+  launch and monitors new deployments while open. The system can ask for consent. Updates
+  become active on next launch, preserving open notes. The Updates action retries through
+  the same portal. If permissions change, use the desktop software manager.
 - Offline or a failed feed: writing continues. The automatic check is silent, and the manual check
   reports the error in the status line.
 
@@ -98,9 +99,8 @@ the GitHub web UI.
    and Flatpak clients read `https://laguill.github.io/folio/repo/`.
 
 The workflow keeps the release as a draft while both platform jobs upload. A draft is not visible to
-the updater, and a published release is not used until both uploads finish. Flatpak users update with
-`flatpak update --user com.laguill.folio`; the published repository is also visible to desktop
-software stores.
+the updater, and a published release is not used until both uploads finish. Flatpak users
+receive updates through the portal or their desktop software manager.
 
 ## Verification
 
