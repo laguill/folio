@@ -18,7 +18,7 @@ extra conventions to recover pen samples and executable cells.
 | `.md` | Ordinary notes. CommonMark with GFM, YAML front matter and Obsidian extensions including wikilinks and embeds. Human OCR corrections belong here. |
 | `.qmd` | Quarto source, including cell options, citations and cross-references. Preserve this dialect through edits. |
 | `.folio` | Editable ink and free-form geometry. Keep pressure, tilt and object identity in the versioned source. |
-| `.svg` | Portable preview for a Folio drawing. Regenerate only previews known to belong to Folio. Treat other SVGs as user assets. |
+| `.svg` | Portable preview for a Velka drawing. Regenerate only previews known to belong to Velka. Treat other SVGs as user assets. |
 | HTML | Publication output or isolated interactive content embedded in a note. |
 
 Open existing vaults in place. No mandatory import, account, folder layout or
@@ -37,7 +37,7 @@ Lab/
 ```
 
 `Bridge.md` contains `![Bridge circuit](Bridge.assets/circuit.svg)`. Any
-Markdown reader with SVG support can display it. Folio can offer pen editing
+Markdown reader with SVG support can display it. Velka can offer pen editing
 when the source association is verified. A missing source leaves a viewable
 image. A missing preview leaves recoverable ink. A shared basename alone
 never authorizes overwriting a file. The association and rename protocol

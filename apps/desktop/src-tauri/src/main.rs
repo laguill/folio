@@ -412,7 +412,7 @@ fn apply_stored_capture_exclusion(app: &tauri::AppHandle) {
     if let Ok(preferences) = load_stored_preferences(app) {
         if preferences.annotations.exclude_from_capture {
             if let Err(error) = apply_capture_exclusion(app, true) {
-                eprintln!("folio: {error}");
+                eprintln!("velka: {error}");
             }
         }
     }
@@ -453,7 +453,7 @@ fn set_locale(app: tauri::AppHandle, locale: String) -> Result<Preferences, Stri
 
 #[tauri::command]
 fn is_flatpak() -> bool {
-    cfg!(target_os = "linux") && std::env::var("FLATPAK_ID").as_deref() == Ok("com.laguill.folio")
+    cfg!(target_os = "linux") && std::env::var("FLATPAK_ID").as_deref() == Ok("com.laguill.velka")
 }
 
 #[cfg(target_os = "linux")]
@@ -501,7 +501,7 @@ fn notebook_index(
     };
     if let Some(text) = data {
         if current != expected {
-            return Err("Notebook list changed on disk. Reopen Folio.".into());
+            return Err("Notebook list changed on disk. Reopen Velka.".into());
         }
         replace_file(&path, text.as_bytes())?;
     }
@@ -687,7 +687,7 @@ fn main() {
                 return;
             }
             // The hidden overlay is still a window. Closing the notebook must
-            // not leave a headless Folio process behind.
+            // not leave a headless Velka process behind.
             // The webview can prevent a close while writing the current page.
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.app_handle().exit(0);
@@ -718,7 +718,7 @@ fn main() {
             export_annotations
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run Folio");
+        .expect("failed to run Velka");
 }
 
 #[cfg(test)]
@@ -727,7 +727,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("folio-app-test-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("velka-app-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("scratch folder");
         dir

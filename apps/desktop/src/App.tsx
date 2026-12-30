@@ -126,7 +126,7 @@ export function App() {
   const feedbackTimer = useRef<number | undefined>(undefined);
   const [bare, setBare] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [catalog, setCatalog] = useState(() => initialCatalog("Folio", t("header.pageName")));
+  const [catalog, setCatalog] = useState(() => initialCatalog("Velka", t("header.pageName")));
   const { book, index, leaf } = current(catalog);
   const library = useRef(new Library(null));
   const locked = useRef(false);
@@ -341,7 +341,7 @@ export function App() {
 
   async function loadLibrary(folder: string | null, surface: Paper) {
     const store = new Library(folder);
-    const next = await store.init(initialCatalog("Folio", t("header.pageName")));
+    const next = await store.init(initialCatalog("Velka", t("header.pageName")));
     const data = await store.load(next.active);
     if (surface === paperRef.current) display(store, next, data);
   }

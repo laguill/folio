@@ -1,6 +1,6 @@
 import { type ButtonHTMLAttributes, useState } from "react";
 
-// Adapted from Aceternity UI's Hover Border Gradient component. Folio supplies
+// Adapted from Aceternity UI's Hover Border Gradient component. Velka supplies
 // the CSS classes so the app does not need Tailwind's global preflight. The
 // border is static until hover: a permanent timer and JS animation cost frames
 // while the pen is on the page.

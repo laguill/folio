@@ -1,6 +1,6 @@
-# Folio
+# Velka
 
-Handwriting notebook for Linux and Windows, local-first, with OCR into plain Markdown.
+Local-first handwriting notebook and knowledge workspace with open Markdown files.
 
 Long-term direction: [local Markdown vaults, editable ink and optional Quarto](docs/adr/0006-document-architecture.md).
 The [document roadmap](docs/roadmap.md) lists planned capabilities and acceptance tests.
@@ -53,4 +53,4 @@ Every non-trivial change starts as an OpenSpec change:
 Read `docs/constitution.md` before changing architecture. Read `docs/factory.md` for the free
 issue-to-PR loop, `docs/agent-hosting.md` for the agent hosts, `docs/best-practices.md` for the CI
 and agent security rules, `docs/build-in-public.md` for the publishing cadence, and `docs/brand.md`
-for the Folio palette. Read `AGENTS.md` if you are an agent.
+for the Velka palette. Read `AGENTS.md` if you are an agent.

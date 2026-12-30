@@ -36,7 +36,7 @@ read_cargo() {
   awk 'BEGIN{found=0} found==0 && /^version = "/{gsub(/^version = "|"$/, ""); print; exit}' "$1"
 }
 read_lock() {
-  awk '/^name = "folio-app"$/{found=1; next} found && /^version = "/{gsub(/^version = "|"$/, ""); print; exit}' "$1"
+  awk '/^name = "velka-app"$/{found=1; next} found && /^version = "/{gsub(/^version = "|"$/, ""); print; exit}' "$1"
 }
 
 current_conf="$(read_conf "$conf")"
@@ -61,7 +61,7 @@ sed -E "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$version\"/" "$pkg" > "$tmp
 awk -v target="$version" 'BEGIN{done=0} done==0 && /^version = "/{sub(/"[^"]*"/, "\"" target "\""); done=1} {print}' "$cargo" > "$tmp/Cargo.toml"
 awk -v target="$version" '
   /^\[\[package\]\]/ { name = "" }
-  /^name = "folio-app"$/ { name = "folio-app" }
+  /^name = "velka-app"$/ { name = "velka-app" }
   name == "folio-app" && /^version = "/ { sub(/"[^"]*"/, "\"" target "\""); name = "" }
   { print }
 ' "$lock" > "$tmp/Cargo.lock"
