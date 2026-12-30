@@ -39,6 +39,26 @@ raise RuntimeError("unexpected execution")
 4. If the editor cannot isolate the change, offer source editing and keep
    the original untouched. Record this as a failed visual editing gate.
 
+### First experiment: a known source range
+
+On 2026-12-30 the [isolated browser test](../e2e/preservation/source.spec.ts)
+passed all four combinations on Linux with Chromium. A plain editable paragraph
+and a splice into the original bytes preserved the fixture, including CRLF.
+Both the local draft and an external edit completed before save survived.
+No browser requests occurred. Linux `strace -f -e trace=execve` showed no
+Python, Jupyter, Pandoc or Quarto process during the run.
+
+Run `pnpm exec playwright install chromium --only-shell` once, then
+`pnpm exec playwright test -c playwright.preservation.config.ts`. Desktop CI
+uses the preinstalled Chrome browser on Linux and Windows.
+
+The test supplies the selected text and displays only that paragraph visually.
+The source view is read-only. The simple selection checks cannot establish
+Markdown context. Before enabling vault writes, repeat this test with a parser
+that maps visual selections to byte ranges, including duplicate text inside
+fenced cells, Unicode before the edit and unsupported blocks. A save also needs
+protection against a competing write between comparison and replacement.
+
 ## 2. Open a vault in place
 
 Start with read-only navigation and search. Enable edits after stage 1.
