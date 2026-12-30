@@ -52,12 +52,26 @@ Run `pnpm exec playwright install chromium --only-shell` once, then
 `pnpm exec playwright test -c playwright.preservation.config.ts`. Desktop CI
 uses the preinstalled Chrome browser on Linux and Windows.
 
-The test supplies the selected text and displays only that paragraph visually.
-The source view is read-only. The simple selection checks cannot establish
-Markdown context. Before enabling vault writes, repeat this test with a parser
-that maps visual selections to byte ranges, including duplicate text inside
-fenced cells, Unicode before the edit and unsupported blocks. A save also needs
-protection against a competing write between comparison and replacement.
+The first experiment supplied the selected text and displayed only that
+paragraph visually. Its source view was read-only.
+
+### Second experiment: automatic paragraph discovery
+
+The [parser](../apps/desktop/src/markdown-blocks.ts) uses markdown-it block
+line numbers and original UTF-8 byte offsets. The browser test displays all
+eligible paragraphs and keeps the remaining content visible as literal text.
+It edits repeated Unicode prose by position, preserves an identical line in
+a Quarto cell and remaps subsequent edits after a paragraph changes length.
+
+Only single-line, top-level plain paragraphs with a limited punctuation set
+are editable. Leading YAML, fenced code, lists, formatted text and wikilinks
+stay read-only. Additional guards cover fenced divs, `%%` comments and `$$`
+math. A raw HTML container such as `<div>` can outlive the Markdown block
+that introduces it. The entire document stays in source mode in that case.
+These guards cover the fixtures and do not implement every combination
+of Obsidian and Pandoc syntax. The desktop app does not open vault files yet.
+Before enabling writes, protect against a competing write between comparison
+and replacement and validate more dialect combinations on disposable files.
 
 ## 2. Open a vault in place
 
