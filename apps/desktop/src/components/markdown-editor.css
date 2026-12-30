@@ -1,0 +1,83 @@
+.md-editor {
+  color-scheme: light;
+  --folio-ink: #30283d;
+  --folio-line: #e2dcea;
+  width: min(94vw, 1040px);
+  height: 90dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  color: var(--folio-ink);
+  background: #fff;
+  box-shadow: 0 16px 70px #20163840;
+}
+.md-editor[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.md-editor::backdrop {
+  background: #24183460;
+}
+.md-editor header,
+.md-editor footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  background: #faf8fd;
+}
+.md-editor strong {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-editor footer {
+  color: #574e65;
+  font-size: 0.88rem;
+}
+.md-editor button[aria-pressed="true"] {
+  color: #5927ae;
+  background: #eee5ff;
+}
+.md-editor .md-export:not(:disabled) {
+  color: white;
+  background: #6534ba;
+}
+.md-source,
+.md-visual {
+  width: 100%;
+  padding: clamp(16px, 4vw, 48px);
+  overflow: auto;
+  resize: none;
+  border: 0;
+  font:
+    1rem / 1.7 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--folio-ink);
+  background: white;
+}
+.md-visual span {
+  color: #6b6179;
+  font-size: 0.9rem;
+}
+.md-visual textarea {
+  display: block;
+  field-sizing: content;
+  resize: vertical;
+  width: 100%;
+  min-height: 3rem;
+  padding: 8px 12px;
+  border: 1px solid var(--folio-line);
+  border-radius: 8px;
+  font:
+    1.14rem / 1.6 system-ui,
+    sans-serif;
+}
+.md-editor textarea:focus-visible {
+  outline: 2px solid #8653d8;
+  outline-offset: -2px;
+}

@@ -12,6 +12,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[cfg(target_os = "linux")]
 mod flatpak;
+mod markdown;
 
 const PAGE_FILE_NAME: &str = "page.folio";
 const SETTINGS_FILE_NAME: &str = "settings.json";
@@ -697,6 +698,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             flatpak_update,
             notebook_index,
+            markdown::export_markdown,
             save_page,
             load_page,
             load_preferences,

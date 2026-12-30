@@ -1,6 +1,31 @@
 import type { MessageCatalog } from "./en";
 
 const fr: MessageCatalog = {
+  markdown: {
+    title: "Éditeur Markdown",
+    open: "Ouvrir .md / .qmd",
+    source: "Source",
+    visual: "Visuel",
+    copy: "Enregistrer une copie",
+    close: "Fermer",
+    paragraph: "Paragraphe {{number}}",
+    placeholder: "Commence à écrire ou ouvre un fichier Markdown ou Quarto…",
+    sourceHint:
+      "UTF-8 · Import limité à 1 Mio. Enregistre une copie avant d’ouvrir une autre note.",
+    visualHint:
+      "Modifie les paragraphes simples ici. Passe en mode Source pour la mise en forme et les autres blocs.",
+    invalid: "Choisis un fichier .md ou .qmd en UTF-8 de 1 Mio maximum.",
+    unsupported:
+      "Garde une ligne de texte simple par paragraphe. Retire la mise en forme ici, puis ajoute-la en mode Source.",
+    noBlocks: "Aucun paragraphe simple modifiable. Continue en mode Source.",
+    saved: "Copie enregistrée.",
+    download: "Téléchargement demandé. Vérifie tes téléchargements avant de fermer.",
+    failed:
+      "Échec de l’enregistrement. Choisis un nouveau nom avec la même extension dans un dossier accessible en écriture.",
+    confirm: "Abandonner les modifications non enregistrées ?",
+    keep: "Continuer à modifier",
+    discard: "Abandonner les modifications",
+  },
   library: {
     title: "Mes carnets",
     add: "Nouvelle page",

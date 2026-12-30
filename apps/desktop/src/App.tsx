@@ -1,5 +1,5 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NotebookNav } from "./components/notebook-nav";
 import { RadialMenu } from "./components/radial-menu";
@@ -98,7 +98,11 @@ function errorStatus(error: unknown): StatusMessage {
   return { kind: "raw", text: error instanceof Error ? error.message : String(error) };
 }
 
+const MarkdownEditor = lazy(() => import("./components/markdown-editor"));
+
 export function App() {
+  const [editingDocument, setEditingDocument] = useState(false);
+  const editorClose = useRef<(() => void) | null>(null);
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paperRef = useRef<Paper | null>(null);
@@ -239,7 +243,7 @@ export function App() {
       if (!document.hasFocus()) return;
       setLastTabletButton(button.code);
       setTabletDetected((codes) => (codes.includes(button.code) ? codes : [...codes, button.code]));
-      if (tabletPanelOpenRef.current || document.querySelector(".naming[open]")) return;
+      if (tabletPanelOpenRef.current || document.querySelector("dialog[open]")) return;
       if (stylus) paperRef.current?.stylusButton(button.code, true);
       const action = actionForButton(tabletBindingsRef.current, button.code);
       if (action === "eraseHold") {
@@ -408,6 +412,10 @@ export function App() {
     );
   }
   const canClose = useEffectEvent(async () => {
+    if (editingDocument) {
+      editorClose.current?.();
+      return false;
+    }
     if (locked.current || paperRef.current?.busy()) return false;
     if (!dirty) return true;
     setBare(false);
@@ -653,7 +661,7 @@ export function App() {
   }
 
   function runTabletAction(action: TabletAction) {
-    if (!ready) return;
+    if (!ready || editingDocument) return;
     if (action === "radial") {
       setSettingsOpen(false);
       setFeedback("");
@@ -777,7 +785,7 @@ export function App() {
       { hotkey: "P", callback: () => chooseTool("pen") },
       { hotkey: "E", callback: () => chooseTool("eraser") },
     ],
-    { preventDefault: true, enabled: !tabletPanelOpen && !radial },
+    { preventDefault: true, enabled: !tabletPanelOpen && !radial && !editingDocument },
   );
 
   const locale: Locale = isLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
@@ -788,6 +796,11 @@ export function App() {
 
   return (
     <main className={bare ? "app app--bare" : "app"}>
+      {editingDocument && (
+        <Suspense fallback={<span role="status">Markdown…</span>}>
+          <MarkdownEditor requestClose={editorClose} close={() => setEditingDocument(false)} />
+        </Suspense>
+      )}
       {radial && (
         <RadialMenu
           at={radial}
@@ -844,6 +857,16 @@ export function App() {
         <div className={inks ? "page-options ink-options" : "page-options"}>
           {menu && (
             <div className="actions">
+              <button
+                type="button"
+                disabled={updateBusy}
+                onClick={() => {
+                  setMenu(false);
+                  setEditingDocument(true);
+                }}
+              >
+                {t("markdown.title")}
+              </button>
               <button
                 type="button"
                 onClick={() => void annotateScreen()}

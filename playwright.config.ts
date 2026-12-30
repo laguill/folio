@@ -6,6 +6,7 @@ export default defineConfig({
   // A cold Vite dependency pre-bundle can take over 30 seconds on constrained CI runners.
   timeout: 60_000,
   use: {
+    channel: process.env.FOLIO_TEST_BROWSER,
     baseURL: "http://127.0.0.1:5173",
     trace: "on-first-retry",
   },

@@ -69,7 +69,8 @@ stay read-only. Additional guards cover fenced divs, `%%` comments and `$$`
 math. A raw HTML container such as `<div>` can outlive the Markdown block
 that introduces it. The entire document stays in source mode in that case.
 These guards cover the fixtures and do not implement every combination
-of Obsidian and Pandoc syntax. The desktop app does not open vault files yet.
+of Obsidian and Pandoc syntax. The [Markdown editor](markdown-editor.md)
+works on a detached file. Vault navigation remains a separate stage.
 Before enabling writes, protect against a competing write between comparison
 and replacement and validate more dialect combinations on disposable files.
 

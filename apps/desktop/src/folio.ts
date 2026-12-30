@@ -122,6 +122,20 @@ const tauri = (
 /** True when the page runs inside the Tauri shell. */
 export const isDesktop = typeof tauri?.core?.invoke === "function";
 
+export async function exportMarkdown(text: string, name: string) {
+  const quarto = /\.qmd$/i.test(name);
+  if (tauri?.core?.invoke) {
+    return (await tauri.core.invoke("export_markdown", { text, quarto })) === true;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name.replace(/\.(q?md)$/i, "-copy.$1");
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return true;
+}
+
 export async function guardClose(canClose: () => Promise<boolean>) {
   return tauri?.window?.getCurrentWindow().onCloseRequested(async (event) => {
     if (!(await canClose())) event.preventDefault();
