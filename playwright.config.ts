@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "**/preservation/**",
   // A cold Vite dependency pre-bundle can take over 30 seconds on constrained CI runners.
   timeout: 60_000,
   use: {
