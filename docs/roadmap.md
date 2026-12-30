@@ -66,7 +66,9 @@ a Quarto cell and remaps subsequent edits after a paragraph changes length.
 Only single-line, top-level plain paragraphs with a limited punctuation set
 are editable. Leading YAML, fenced code, lists, formatted text and wikilinks
 stay read-only. Additional guards cover fenced divs, `%%` comments and `$$`
-math. These guards cover the fixtures and do not implement every combination
+math. A raw HTML container such as `<div>` can outlive the Markdown block
+that introduces it. The entire document stays in source mode in that case.
+These guards cover the fixtures and do not implement every combination
 of Obsidian and Pandoc syntax. The desktop app does not open vault files yet.
 Before enabling writes, protect against a competing write between comparison
 and replacement and validate more dialect combinations on disposable files.

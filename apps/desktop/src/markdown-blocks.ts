@@ -24,9 +24,13 @@ function opaqueLines(lines: string[], literal: Set<number>) {
   for (const [i, raw] of lines.entries()) {
     if (literal.has(i)) continue;
     const line = raw.trim();
-    if (paired) {
+    const insidePair = paired !== "";
+    for (const [marker] of line.matchAll(/%%|\$\$/g)) {
+      if (!paired) paired = marker;
+      else if (paired === marker) paired = "";
+    }
+    if (insidePair || paired) {
       opaque.add(i);
-      if (line.includes(paired)) paired = "";
       continue;
     }
     if (divs.length) opaque.add(i);
@@ -35,14 +39,6 @@ function opaqueLines(lines: string[], literal: Set<number>) {
       opaque.add(i);
       if (fence[2].trim()) divs.push(fence[1].length);
       else if (fence[1].length >= (divs.at(-1) ?? 0)) divs.pop();
-    } else {
-      for (const marker of ["%%", "$$"]) {
-        if (line.split(marker).length % 2 === 0) {
-          paired = marker;
-          opaque.add(i);
-          break;
-        }
-      }
     }
   }
   return opaque;
@@ -71,6 +67,14 @@ export function editableParagraphs(bytes: Uint8Array): Paragraph[] {
   const literal = new Set<number>();
   for (const token of tokens) {
     if (!token.map || !["fence", "code_block", "html_block"].includes(token.type)) continue;
+    // CommonMark can end a raw container at a blank line before its closing tag.
+    // Without an HTML tree we cannot safely classify the following paragraphs.
+    if (
+      token.type === "html_block" &&
+      !/^\s*<(?:script|pre|style|textarea)\b|^\s*<!--/i.test(token.content)
+    ) {
+      return [];
+    }
     for (let i = token.map[0]; i < token.map[1]; i++) literal.add(i);
   }
   const opaque = opaqueLines(lines, literal);

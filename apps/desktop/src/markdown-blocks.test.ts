@@ -61,3 +61,15 @@ it("fails closed on malformed input and unfinished blocks", () => {
     expect(prose(`${opener}\n\nDo not edit.`)).toEqual([]);
   }
 });
+
+it("keeps adjacent comments and math spans closed to visual edits", () => {
+  for (const marker of ["%%", "$$"]) {
+    const input = [marker, "Hidden", `${marker} gap ${marker}`, "Still hidden", marker, "Visible."];
+    expect(prose(input.join("\n\n"))).toEqual(["Visible."]);
+  }
+});
+
+it("falls back to source for a raw HTML container spanning Markdown blocks", () => {
+  expect(prose("<div>\n\nHidden\n\n</div>")).toEqual([]);
+  expect(prose("```html\n<div>\n```\n\nVisible.")).toEqual(["Visible."]);
+});
