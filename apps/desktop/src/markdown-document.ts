@@ -35,7 +35,12 @@ export function editSource(text: string, value: string) {
   }
   const newline = text.match(/\r\n?|\n/)?.[0] ?? "\n";
   const replacement = value.slice(start, value.length - tail).replaceAll("\n", newline);
-  return text.slice(0, offset(start)) + replacement + text.slice(offset(previous.length - tail));
+  const join = (left: string, right: string) =>
+    left.endsWith("\r") && right.startsWith("\n") ? `${left}\n${right}` : left + right;
+  return join(
+    join(text.slice(0, offset(start)), replacement),
+    text.slice(offset(previous.length - tail)),
+  );
 }
 
 export function paragraphs(text: string) {

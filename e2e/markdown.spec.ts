@@ -47,3 +47,12 @@ test("preserve the draft on Escape and refuse invalid visual edits", async ({ pa
   await editor.getByRole("button", { name: "Discard changes" }).click();
   await expect(editor).toHaveCount(0);
 });
+
+test("reopen the editor when a second native Escape closes the dialog", async ({ page }) => {
+  const editor = await openEditor(page);
+  await editor.getByRole("textbox").fill("Draft.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole("textbox")).toHaveValue("Draft.");
+});

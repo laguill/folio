@@ -243,7 +243,7 @@ export function App() {
       if (!document.hasFocus()) return;
       setLastTabletButton(button.code);
       setTabletDetected((codes) => (codes.includes(button.code) ? codes : [...codes, button.code]));
-      if (tabletPanelOpenRef.current || document.querySelector("dialog[open]")) return;
+      if (tabletPanelOpenRef.current || document.querySelector("dialog[open]:not(.radial)")) return;
       if (stylus) paperRef.current?.stylusButton(button.code, true);
       const action = actionForButton(tabletBindingsRef.current, button.code);
       if (action === "eraseHold") {

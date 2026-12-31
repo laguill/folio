@@ -18,6 +18,12 @@ it("preserves BOM, mixed line endings and the final newline around an edit", () 
   expect(editSource("Note", "")).toBe("");
 });
 
+it("does not merge CR and LF across a removed span", () => {
+  expect(sourceView(editSource("a\rX\nb", "a\n\nb"))).toBe("a\n\nb");
+  expect(sourceView(editSource("\uFEFFa\rX\nb", "a\n\nb"))).toBe("a\n\nb");
+  expect(sourceView(editSource("a\rX\nb", "a\nY\nb"))).toBe("a\nY\nb");
+});
+
 it("rejects malformed or binary input", () => {
   expect(() => readDocument(new Uint8Array([0xff]))).toThrow();
   expect(() => readDocument(new Uint8Array([0]))).toThrow();

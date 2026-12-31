@@ -43,8 +43,13 @@ export default function MarkdownEditor({ requestClose, close }: Props) {
   useImperativeHandle(requestClose, () => leave);
   useEffect(() => {
     const node = dialog.current;
+    const reopen = () => node?.showModal();
+    node?.addEventListener("close", reopen);
     node?.showModal();
-    return () => node?.close();
+    return () => {
+      node?.removeEventListener("close", reopen);
+      node?.close();
+    };
   }, []);
   useEffect(() => {
     if (!dirty) return;
