@@ -7,9 +7,9 @@ pixels at 100%, plain Unicode `text` and a `#RRGGBB` background `color`. The anc
 is the top left. Zoom and scroll are view state. Older readers reject this header.
 Pages without notes can still use v2.
 
-A Folio page is one `.folio` file: a gzip stream whose payload is a single UTF-8 JSON document.
+A Velka page is one `.folio` file: a gzip stream whose payload is a single UTF-8 JSON document.
 The envelope keeps pages small on disk and on the wire, the way Rnote, Xournal++ and VectorCraft store
-their documents. The payload stays inspectable without Folio: `gunzip -c` returns readable JSON, and
+their documents. The payload stays inspectable without Velka: `gunzip -c` returns readable JSON, and
 any JSON parser can open it. The Rust core owns the shape in `crates/folio-core/src/lib.rs`; this
 document is the contract for that code and for external tools. Version 2 adds a colour per stroke.
 Version 1 pages stay readable and are written as version 2 on the next save.
@@ -33,7 +33,7 @@ gunzip -c page.folio | jq .            # the JSON payload, formatted by jq
 ```
 
 `gunzip -c page.folio > page.json` extracts the payload for a diff or a bug report. Do not edit the
-extracted JSON and re-compress it by hand: a writer that skips validation can store a page Folio
+extracted JSON and re-compress it by hand: a writer that skips validation can store a page Velka
 refuses to reopen.
 
 ## Version history
@@ -130,7 +130,7 @@ A reader MUST:
 5. ignore fields it does not know, so an additive field does not break older readers;
 6. never overwrite a file it could not read.
 
-A refused file is left untouched. Folio does not repair, migrate or partially load it.
+A refused file is left untouched. Velka does not repair, migrate or partially load it.
 
 ## Evolution rules
 
@@ -154,7 +154,7 @@ A refused file is left untouched. Folio does not repair, migrate or partially lo
 ## Screen annotation session, version 1
 
 Screen annotations use a separate, plain JSON document. There is no gzip envelope: an exported
-session is meant to be read, diffed and parsed without Folio. The Rust core owns the shape in
+session is meant to be read, diffed and parsed without Velka. The Rust core owns the shape in
 `crates/folio-core/src/annotations.rs`; this section is the contract.
 
 An annotation export is a pair of sibling files: a transparent PNG and a JSON session whose name is

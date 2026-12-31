@@ -9,7 +9,7 @@ An earlier revision of the shell-latency spike defined pointer-to-paint as the a
 to the compositor, and gated that draw value at p95 < 30 ms. Presentation was printed as a diagnostic one
 refresh interval later, behind an optional `--present` flag.
 
-That convention gates the wrong number. Folio's promise is writing feel, and a stroke is judged by what
+That convention gates the wrong number. Velka's promise is writing feel, and a stroke is judged by what
 the user sees, not by what the app hands to the compositor. Gating submission lets a run pass at 25 ms
 draw while the pixels arrive at 41.7 ms, which is outside the product threshold in `docs/prd.md`. The
 `--present` flag made the honest number optional, so a result could cite either reading.

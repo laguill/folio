@@ -1,13 +1,13 @@
 {
-  "name": "folio",
+  "name": "velka",
   "private": true,
   "packageManager": "pnpm@12.11.2",
   "scripts": {
-    "dev": "pnpm --filter @folio/desktop dev",
-    "build": "pnpm --filter @folio/desktop build",
+    "dev": "pnpm --filter @velka/desktop dev",
+    "build": "pnpm --filter @velka/desktop build",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "test": "pnpm --filter @folio/desktop test",
+    "test": "pnpm --filter @velka/desktop test",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

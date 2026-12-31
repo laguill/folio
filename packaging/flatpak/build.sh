@@ -11,9 +11,9 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/../.." && pwd)
 version=$(python3 -c "import json; print(json.load(open('$root/apps/desktop/src-tauri/tauri.conf.json'))['version'])")
-runtime_branch=${FOLIO_FLATPAK_RUNTIME:-51}
-deb="Folio_${version}_amd64.deb"
-url="https://github.com/laguill/folio/releases/download/v${version}/${deb}"
+runtime_branch=${VELKA_FLATPAK_RUNTIME:-51}
+deb="Velka_${version}_amd64.deb"
+url="https://github.com/laguill/velka/releases/download/v${version}/${deb}"
 pinned_sha256="63b7ee90be7ebbbe8c234a3316a05cd3eaa6ba99f202ac34e91c5a156323b72d"
 
 for tool in flatpak ar tar python3 curl; do
@@ -48,7 +48,7 @@ fi
   tar -xzf data.tar.gz
 )
 
-flatpak build-init "$work/build" com.laguill.folio org.gnome.Sdk org.gnome.Platform "${runtime_branch}"
+flatpak build-init "$work/build" com.laguill.velka org.gnome.Sdk org.gnome.Platform "${runtime_branch}"
 
 flatpak build \
   --filesystem="$work/deb:ro" \
@@ -57,17 +57,17 @@ flatpak build \
 set -eu
 debdir=$1
 desktop=$2
-install -Dm755 "$debdir/usr/bin/folio-app" /app/bin/folio-app
-install -Dm644 "$debdir/usr/lib/Folio/gstreamer-1.0/libgsttauriasset.so" /app/lib/Folio/gstreamer-1.0/libgsttauriasset.so
-install -Dm644 "$desktop/com.laguill.folio.desktop" /app/share/applications/com.laguill.folio.desktop
+install -Dm755 "$debdir/usr/bin/velka-app" /app/bin/velka-app
+install -Dm644 "$debdir/usr/lib/Velka/gstreamer-1.0/libgsttauriasset.so" /app/lib/Velka/gstreamer-1.0/libgsttauriasset.so
+install -Dm644 "$desktop/com.laguill.velka.desktop" /app/share/applications/com.laguill.velka.desktop
 for size in 32x32 128x128 256x256@2; do
-  install -Dm644 "$debdir/usr/share/icons/hicolor/$size/apps/folio-app.png" \
-    "/app/share/icons/hicolor/$size/apps/com.laguill.folio.png"
+  install -Dm644 "$debdir/usr/share/icons/hicolor/$size/apps/velka-app.png" \
+    "/app/share/icons/hicolor/$size/apps/com.laguill.velka.png"
 done
 ' sh "$work/deb" "$here"
 
 flatpak build-finish "$work/build" \
-  --command=folio-app \
+  --command=velka-app \
   --share=ipc \
   --share=network \
   --socket=wayland \
@@ -77,11 +77,11 @@ flatpak build-finish "$work/build" \
   --filesystem=home
 
 flatpak build-export "$work/repo" "$work/build"
-bundle="$root/dist/Folio_${version}_x86_64.flatpak"
-flatpak build-bundle "$work/repo" "$bundle" com.laguill.folio
+bundle="$root/dist/Velka_${version}_x86_64.flatpak"
+flatpak build-bundle "$work/repo" "$bundle" com.laguill.velka
 echo "built $bundle"
 
 if [ "${1:-}" != "--no-install" ]; then
   flatpak install --user -y --noninteractive --reinstall "$bundle"
-  echo "installed com.laguill.folio; launch with: flatpak run com.laguill.folio"
+  echo "installed com.laguill.velka; launch with: flatpak run com.laguill.velka"
 fi

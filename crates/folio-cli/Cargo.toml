@@ -1,5 +1,5 @@
 [package]
-name = "folio-cli"
+name = "velka-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

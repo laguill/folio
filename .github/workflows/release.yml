@@ -60,17 +60,17 @@ jobs:
           projectPath: apps/desktop
           args: --bundles ${{ matrix.bundles }}
           tagName: ${{ github.ref_name }}
-          releaseName: Folio ${{ github.ref_name }}
+          releaseName: Velka ${{ github.ref_name }}
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
           uploadUpdaterSignatures: true
           updaterJsonPreferNsis: true
           releaseBody: |
-            Folio checks for updates at launch. Once this release is installed, the next version can
+            Velka checks for updates at launch. Once this release is installed, the next version can
             be downloaded and installed from the app.
 
-            Update artifacts are signed and verified by Folio. Windows and Linux installers are not
+            Update artifacts are signed and verified by Velka. Windows and Linux installers are not
             Authenticode-signed, so the system can still warn on first install.
       - name: Flatpak runtime
         if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
@@ -94,7 +94,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
-          deb=$(find apps/desktop/src-tauri/target/release/bundle/deb -name "Folio_${version}_amd64.deb" -print -quit)
+          deb=$(find apps/desktop/src-tauri/target/release/bundle/deb -name "Velka_${version}_amd64.deb" -print -quit)
           test -f "$deb"
           pages="$RUNNER_TEMP/flatpak-pages"
           rm -rf "$pages" "$RUNNER_TEMP/previous-pages"
@@ -108,12 +108,13 @@ jobs:
           sh packaging/flatpak/build-repo.sh --deb "$deb" --version "$version" \
             --repo "$pages/repo" --gpg-key "$FLATPAK_GPG_KEY_ID" \
             --gpg-homedir "$RUNNER_TEMP/gnupg" \
-            --bundle "dist/Folio_${version}_x86_64.flatpak"
-          cp packaging/flatpak/folio.flatpakrepo "$pages/folio.flatpakrepo"
+            --bundle "dist/Velka_${version}_x86_64.flatpak"
+          cp packaging/flatpak/velka.flatpakrepo "$pages/velka.flatpakrepo"
+          cp packaging/flatpak/velka.flatpakrepo "$pages/folio.flatpakrepo"
           touch "$pages/.nojekyll"
           rm -rf dist/flatpak-pages
           cp -a "$pages" dist/flatpak-pages
-          gh release upload "$GITHUB_REF_NAME" "dist/Folio_${version}_x86_64.flatpak" --clobber
+          gh release upload "$GITHUB_REF_NAME" "dist/Velka_${version}_x86_64.flatpak" --clobber
       - name: Upload Flatpak repository artifact
         if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

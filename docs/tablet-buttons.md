@@ -1,6 +1,6 @@
 # Tablet buttons
 
-Folio reads the physical buttons of the reference XP-Pen Deco LW on Linux from evdev and lets the
+Velka reads the physical buttons of the reference XP-Pen Deco LW on Linux from evdev and lets the
 user assign an action to each one. The button mapping is a machine-local preference, not part of
 the page format.
 
@@ -99,6 +99,6 @@ it is held.
 ## Limits
 
 - The evdev reader is Linux only, like pressure and tilt. On Windows the tablet driver decides what
-  a button sends; buttons mapped there to a Folio shortcut trigger that shortcut, and per-button
-  reassignment in Folio is unavailable.
+  a button sends; buttons mapped there to a Velka shortcut trigger that shortcut, and per-button
+  reassignment in Velka is unavailable.
 - This change does not rebind the keyboard shortcuts themselves.

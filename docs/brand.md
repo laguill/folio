@@ -1,4 +1,7 @@
-# Folio brand
+# Velka brand
+
+Regenerate the platform icons with `pnpm --dir apps/desktop exec tauri icon velka.svg -o src-tauri/icons`.
+The launcher icon alone uses a violet-to-cyan stroke (`#A855F7` to `#67E8F9`) on dark ink.
 
 ## Palette
 

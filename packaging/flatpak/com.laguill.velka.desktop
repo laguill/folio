@@ -1,9 +1,9 @@
 [Desktop Entry]
 Categories=Office;
 Comment=Handwriting notebook, local first
-Exec=folio-app
-StartupWMClass=folio-app
-Icon=com.laguill.folio
-Name=Folio
+Exec=velka-app
+StartupWMClass=velka-app
+Icon=com.laguill.velka
+Name=Velka
 Terminal=false
 Type=Application

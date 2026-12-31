@@ -13,7 +13,7 @@ const MIN_WIDTH: f32 = 1.0;
 /// Extra width at mean pressure `1.0`.
 const PRESSURE_WIDTH: f32 = 5.0;
 
-/// Aggregate measurements for one page, as printed by `folio-cli inspect`.
+/// Aggregate measurements for one page, as printed by `velka-cli inspect`.
 ///
 /// On a page with no points, every numeric field is `0`; `points_per_second` is
 /// `0` when the page spans no time, so fewer than two samples cannot fake a

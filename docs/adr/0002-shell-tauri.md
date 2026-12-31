@@ -20,7 +20,7 @@ software paths, and its paint timing is not observable from JavaScript.
 
 ## Decision
 
-Use **Tauri 2** as the Folio desktop shell.
+Use **Tauri 2** as the Velka desktop shell.
 
 - `folio-core` stays UI-agnostic; Tauri lives in the app crate only.
 - The canvas is a custom imperative surface; React owns chrome and panels.

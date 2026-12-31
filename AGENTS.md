@@ -50,7 +50,7 @@ pnpm build
   the owner.
 - Do not run code from a fork without human approval.
 - Never write, print or paste a token, password or signing key in the repository, a prompt or a
-  conversation. Use a fine-grained token scoped to `laguill/folio`, stored outside the repository.
+  conversation. Use a fine-grained token scoped to `laguill/velka`, stored outside the repository.
 - Work on a branch and open a pull request; never push to `main`, approve or merge.
 - Workflows: no `pull_request_target` or `workflow_run`, pin every action to a full commit SHA,
   read-only default permissions, and run `bash scripts/check-workflows.sh`.

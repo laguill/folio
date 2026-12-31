@@ -1,12 +1,12 @@
 # Security policy
 
-Folio is a local-first desktop app. It has no account, no hosted backend and no telemetry. The
+Velka is a local-first desktop app. It has no account, no hosted backend and no telemetry. The
 attack surface is the code running on your machine: document parsing, import and export, file
 handling, and the dependency supply chain.
 
 ## Supported versions
 
-Folio has no released version yet. Security fixes land on `main` only.
+Velka has no released version yet. Security fixes land on `main` only.
 
 | Version | Supported |
 |---|---|
@@ -17,7 +17,7 @@ There are no backports to older commits.
 
 ## Reporting a vulnerability
 
-Use GitHub private security advisories: open the **Security** tab of `laguill/folio` and choose
+Use GitHub private security advisories: open the **Security** tab of `laguill/velka` and choose
 **Report a vulnerability**. The report stays private until a fix is published.
 
 Do not open a public issue for a vulnerability.

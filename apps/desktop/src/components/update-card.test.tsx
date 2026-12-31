@@ -28,7 +28,7 @@ describe("UpdateCard", () => {
       />,
     );
 
-    expect(screen.getByText("Folio 0.2.0 is available")).toBeInTheDocument();
+    expect(screen.getByText("Velka 0.2.0 is available")).toBeInTheDocument();
     expect(screen.getByText("Signed automatic updates")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Update download progress" })).toHaveAttribute(
       "value",
@@ -53,7 +53,7 @@ describe("UpdateCard", () => {
       />,
     );
 
-    expect(screen.getByText("Folio 0.2.0 est disponible")).toBeInTheDocument();
+    expect(screen.getByText("Velka 0.2.0 est disponible")).toBeInTheDocument();
     expect(screen.getByText("Signed automatic updates")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Installer et redémarrer" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Plus tard" })).toBeInTheDocument();

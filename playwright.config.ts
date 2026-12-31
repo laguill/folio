@@ -11,7 +11,7 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   webServer: {
-    command: "pnpm --filter @folio/desktop dev --host 127.0.0.1",
+    command: "pnpm --filter @velka/desktop dev --host 127.0.0.1",
     url: "http://127.0.0.1:5173",
     reuseExistingServer: true,
     timeout: 120_000,

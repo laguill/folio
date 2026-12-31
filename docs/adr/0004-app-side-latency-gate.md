@@ -68,5 +68,5 @@ wired connection, since Bluetooth adds its own delay and is judged separately.
   comes from; no separate tooling ships.
 - Dropped frames are not measured. ADR 0003 set 1 %, and that guard is now unenforced; it returns with
   the camera or with a frame counter, and pretending otherwise would be a number nobody produced.
-- The 40 ms promise is not claimed as verified. Any external claim about Folio's latency states it is
+- The 40 ms promise is not claimed as verified. Any external claim about Velka's latency states it is
   app-side and names what it excludes.

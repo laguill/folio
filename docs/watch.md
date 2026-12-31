@@ -1,6 +1,6 @@
 # Watching the canvas
 
-Folio is built by an agent that cannot sit in front of the screen. Without a channel, the only way
+Velka is built by an agent that cannot sit in front of the screen. Without a channel, the only way
 to judge a stroke is a screenshot and the owner's description, which is how the pressure bug survived
 a first merge. The watch mode is that channel: the canvas reports what it recorded, on the process
 output, and saves each stroke as it is drawn.
@@ -10,7 +10,7 @@ It is off by default, and it is the shell's only debug surface.
 ## Start it
 
 ```bash
-FOLIO_WATCH=1 ./folio-app
+FOLIO_WATCH=1 ./velka-app
 ```
 
 The window shows `Watch mode: each stroke is printed and saved.` so nobody has to remember whether
@@ -24,7 +24,7 @@ One line per event, prefixed with `folio-watch`, on standard output:
 folio-watch start pointer=mouse
 folio-watch live points=37 p=0.412 tilt=12.1,4.5
 folio-watch stroke points=74 cadence=58.3 p=0.11..0.94 tiltx=-2.8..37.6 gaps=0
-folio-watch saved /home/alice/.local/share/com.laguill.folio/page.folio
+folio-watch saved /home/alice/.local/share/com.laguill.velka/page.folio
 ```
 
 - `start` names the pointer type the webview reported. `mouse` for a stylus means the evdev path is
@@ -35,7 +35,7 @@ folio-watch saved /home/alice/.local/share/com.laguill.folio/page.folio
   up.
 - `saved` gives the path that was written, because the watch mode saves on every stroke end.
 
-The page file itself stays the source of truth. `folio-cli inspect` reads it, and `folio-cli render`
+The page file itself stays the source of truth. `velka-cli inspect` reads it, and `velka-cli render`
 turns it into an SVG, so the owner does not have to describe the stroke and the agent does not have to
 guess.
 

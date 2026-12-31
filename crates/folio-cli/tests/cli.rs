@@ -4,10 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const BIN: &str = env!("CARGO_BIN_EXE_folio-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_velka-cli");
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("folio-cli-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("velka-cli-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).expect("create scratch dir");
     dir
 }
@@ -16,7 +16,7 @@ fn run(args: &[&str]) -> Output {
     Command::new(BIN)
         .args(args)
         .output()
-        .expect("run folio-cli")
+        .expect("run velka-cli")
 }
 
 fn utf8(path: &Path) -> &str {

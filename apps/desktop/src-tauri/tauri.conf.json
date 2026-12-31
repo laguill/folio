@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Folio",
+  "productName": "Velka",
   "version": "0.6.2",
-  "identifier": "com.laguill.folio",
+  "identifier": "com.laguill.velka",
+  "mainBinaryName": "velka-app",
   "build": {
     "devUrl": "http://localhost:5173",
     "frontendDist": "../dist"
@@ -12,13 +13,13 @@
     "windows": [
       {
         "label": "main",
-        "title": "Folio",
+        "title": "Velka",
         "width": 1280,
         "height": 900
       },
       {
         "label": "overlay",
-        "title": "Folio annotations",
+        "title": "Velka annotations",
         "url": "overlay.html",
         "width": 1280,
         "height": 900,
@@ -50,12 +51,12 @@
     ],
     "category": "Productivity",
     "shortDescription": "Handwriting notebook, local first",
-    "longDescription": "Folio writes one page with a stylus, saves it as a gzip JSON file you own, and reopens it. No account, no cloud."
+    "longDescription": "Velka writes one page with a stylus, saves it as a gzip JSON file you own, and reopens it. No account, no cloud."
   },
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5RTVFMEI4RjNDOUUzOTEKUldTUjQ4bnp1T0RsbWVIWnI5QnhPY0Z1NFRySSswU2pnZzl2Z1BFa2RVa1RYV2lGNEswd1krRnAK",
-      "endpoints": ["https://github.com/laguill/folio/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/laguill/velka/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }

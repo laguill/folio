@@ -1,6 +1,6 @@
 # Agent hosting
 
-Folio uses OpenCode as its coding agent. Two hosts, one repo, GitHub as the only sync point.
+Velka uses OpenCode as its coding agent. Two hosts, one repo, GitHub as the only sync point.
 
 ## On the laptop
 
