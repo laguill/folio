@@ -1,59 +1,78 @@
 # Velka
 
-Local-first handwriting notebook and knowledge workspace with open Markdown files.
+**A calm, local-first workspace for handwriting, notes and research.**
 
-Previously called Folio. Read the [migration guide](docs/velka-migration.md)
-before switching installations. The `.folio` page format is unchanged.
+Write with a stylus, keep typed notes beside your sketches, organize notebooks, edit Markdown or
+Quarto documents and annotate your screen. Velka works offline and leaves your notes in folders you
+control.
 
-Long-term direction: [local Markdown vaults, editable ink and optional Quarto](docs/adr/0006-document-architecture.md).
-The [document roadmap](docs/roadmap.md) lists planned capabilities and acceptance tests.
+![A Velka notebook page with violet handwriting, highlighted marks and three sticky notes](docs/assets/velka-notebook.png)
 
-Status: the v1 loop is implemented. One page, stylus ink with pressure and tilt, saved as a plain
-versioned JSON file and reopened identical. The desktop app also offers per-stroke colours, optional
-freehand shape cleanup, a configurable save folder with a persisted default, an Aceternity-inspired
-shell, signed automatic updates through GitHub Releases, and an ephemeral screen annotation overlay
-with click-through mode, undo/redo, PNG/JSON export and opt-in persistence. OCR, multiple pages and
-sync arrive through later OpenSpec changes.
+## Handwriting and sketching
 
-## Stack
+Velka starts with a page that feels good to write on.
 
-- Rust workspace for the UI-agnostic document core.
-- Vite + React + TypeScript for the frontend.
-- OpenSpec for change-driven specs.
-- Biome, Vitest, Playwright, rustfmt, clippy, nextest, cargo-deny in CI.
+- Write with a pen, pencil, highlighter or eraser.
+- Use pressure, tilt and position with a compatible stylus.
+- Pick plain, ruled, grid, dotted or Séyès paper, in several sheet colours.
+- Choose A4, A5 or an infinite page.
+- Turn rough sketches into clean shapes such as rectangles, circles, lines and arrows.
+- Add coloured sticky notes for typed thoughts, reminders or labels.
 
-The desktop shell is Tauri 2, with WebKitGTK on Linux and WebView2 on Windows; the two latency budgets
-and the reopening condition are in `docs/adr/0003-latency-budgets.md` and
-`docs/adr/0002-shell-tauri.md`. See `docs/adr/0001-stack.md` for the stack, `docs/perf.md` for the
-latency protocol, `docs/format.md` for the page file, `docs/updates.md` for the signed update feed
-and release procedure, `docs/i18n.md` for the English/French language selection and persistence, and
-`docs/screen-annotation.md` for the screen annotation overlay and its platform limits.
+## Notebooks and pages
 
-## Commands
+Keep each working folder as a notebook library. Search titles, add pages, rename entries and switch
+between notebooks without leaving the page.
 
-```bash
-pnpm install
-pnpm dev                                                     # frontend
-cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml  # desktop app, with pnpm dev running
-pnpm test                                                    # Vitest
-pnpm lint                                                    # Biome
-cargo test                                                   # Rust core
-cargo nextest run                                            # if installed
-cargo clippy --workspace --all-targets -- -D warnings
-cargo deny check
-```
+![The Notebooks sidebar showing a research notebook with three named pages](docs/assets/velka-notebooks.png)
 
-## Workflow
+## Markdown and Quarto
 
-Every non-trivial change starts as an OpenSpec change:
+Open `.md` and `.qmd` files in the built-in editor. Switch between Source for full control and
+Visual for paragraph-by-paragraph writing. Headings, lists, tables, front matter and code blocks stay
+intact, and **Save a copy** creates a new file instead of overwriting the original.
 
-```text
-/openspec-propose <what you want>
-/openspec-apply-change
-/openspec-archive-change
-```
+![The Markdown editor showing a Quarto renovation note with checkboxes and a code cell](docs/assets/velka-markdown.png)
 
-Read `docs/constitution.md` before changing architecture. Read `docs/factory.md` for the free
-issue-to-PR loop, `docs/agent-hosting.md` for the agent hosts, `docs/best-practices.md` for the CI
-and agent security rules, `docs/build-in-public.md` for the publishing cadence, and `docs/brand.md`
-for the Velka palette. Read `AGENTS.md` if you are an agent.
+## Stylus and tablet controls
+
+Open the radial menu from the stylus button, then switch tools, colours or notes without moving your
+hand away from the page. Assign tablet keys and stylus buttons to undo, zoom, save, switch pages or
+other frequent actions.
+
+![The stylus radial menu open over a notebook page](docs/assets/velka-stylus.png)
+
+## Screen annotation
+
+Draw above other applications with a transparent overlay. Use undo and redo, make the overlay
+click-through, or export your annotations as PNG and JSON. Annotations stay ephemeral by default and
+can be kept for a later session when you choose.
+
+## Your files stay yours
+
+- Notes live as plain files in a folder you own.
+- Writing, reading and exporting work without an account or a network connection.
+- The desktop app is available for Linux and Windows, with Windows installers, Linux packages and a
+  Flatpak build.
+- Automatic updates keep the app current when a release is available.
+- The interface is available in English and French.
+
+## Get Velka
+
+Download installers and packages from
+[Velka Releases](https://github.com/laguill/velka/releases), or follow the
+[installation guide](docs/install.md).
+
+Velka was previously called Folio. The page format is unchanged, but version 0.7.0 uses a new app
+identifier. Existing Folio installations should follow the
+[migration guide](docs/velka-migration.md) when transferring their library.
+
+## Learn more
+
+- [Markdown editor](docs/markdown-editor.md)
+- [Notebooks and pages](docs/notebooks.md)
+- [Tablet and stylus controls](docs/tablet-buttons.md)
+- [Screen annotation](docs/screen-annotation.md)
+- [Automatic updates](docs/updates.md)
+- [Document roadmap](docs/roadmap.md)
+- [Contributing](AGENTS.md) and [project constitution](docs/constitution.md)
