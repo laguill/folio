@@ -76,6 +76,10 @@ jobs:
         run: pnpm exec playwright test -c playwright.preservation.config.ts
         env:
           FOLIO_TEST_BROWSER: chrome
+      - name: Markdown editor
+        run: pnpm exec playwright test e2e/markdown.spec.ts
+        env:
+          FOLIO_TEST_BROWSER: chrome
       - name: Format
         run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
       - name: Clippy
