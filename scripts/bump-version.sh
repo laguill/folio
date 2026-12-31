@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Updates the four files that carry the Folio app version and checks that they agree.
+# Updates the four files that carry the Velka app version and checks that they agree.
 # Usage: scripts/bump-version.sh X.Y.Z
 set -euo pipefail
 
@@ -62,7 +62,7 @@ awk -v target="$version" 'BEGIN{done=0} done==0 && /^version = "/{sub(/"[^"]*"/,
 awk -v target="$version" '
   /^\[\[package\]\]/ { name = "" }
   /^name = "velka-app"$/ { name = "velka-app" }
-  name == "folio-app" && /^version = "/ { sub(/"[^"]*"/, "\"" target "\""); name = "" }
+  name == "velka-app" && /^version = "/ { sub(/"[^"]*"/, "\"" target "\""); name = "" }
   { print }
 ' "$lock" > "$tmp/Cargo.lock"
 

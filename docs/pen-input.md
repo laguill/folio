@@ -1,6 +1,6 @@
 # Pen input on Linux
 
-Folio reads stylus pressure, tilt and position from Linux evdev because WebKitGTK reports a constant
+Velka reads stylus pressure, tilt and position from Linux evdev because WebKitGTK reports a constant
 `PointerEvent.pressure` to the canvas, and delivers pointer positions at about half the tablet rate.
 The webview still owns the gesture: pointer events open and close a stroke. evdev supplies the axes
 the webview drops and the extra samples inside each pointer interval.
@@ -55,8 +55,8 @@ stream while the pen moves. Hover and press: `ABS_PRESSURE` must change, and til
 change the two tilt axes. On the reference device the ranges are `0..8191` for pressure and
 `-127..127` for each tilt axis.
 
-If `evtest` needs `sudo` but Folio does not, the ownership rule is working: `sudo evtest` opens the
-node as root, while Folio opens it as your account.
+If `evtest` needs `sudo` but Velka does not, the ownership rule is working: `sudo evtest` opens the
+node as root, while Velka opens it as your account.
 
 ## How positions are densified
 
@@ -70,7 +70,7 @@ late arrival can never draw outside the segment the pointer travelled.
 ## When the device is absent or unreadable
 
 The reader logs one line at startup, either `no pen 28bd:0935 in /dev/input` or a permission message
-naming this rule, then retries every two seconds. Folio keeps running and keeps using
+naming this rule, then retries every two seconds. Velka keeps running and keeps using
 `PointerEvent.pressure`, so a stroke is drawn with a constant width instead of failing or losing
 input. The canvas only trusts an evdev sample that is under 50 ms old; after that it returns to the
 pointer values, and no intermediate points are added. Reconnecting the pen is enough: the next scan

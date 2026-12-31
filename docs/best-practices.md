@@ -2,7 +2,7 @@
 
 These rules come from TanStack's launch post,
 [Source control built for agents](https://tanstack.com/blog/tanstack-source-private-beta)
-(17 December 2026), adapted to Folio's GitHub Actions setup and its coding agents. The post
+(17 December 2026), adapted to Velka's GitHub Actions setup and its coding agents. The post
 describes the May 2026 npm compromise and the GitHub Actions footguns that enabled it, then the
 risks of an agent reading issues and pull requests written by strangers.
 
@@ -63,20 +63,20 @@ maintainer changes.
 - **Fork code needs human approval.** Do not run a fork's code, scripts or tests until a person with
   write access has approved the pull request.
 - **Secrets stay with the operator.** No token, password or signing key in the repository, in a
-  prompt or in a conversation. Agent credentials are fine-grained tokens scoped to `laguill/folio`,
+  prompt or in a conversation. Agent credentials are fine-grained tokens scoped to `laguill/velka`,
   stored outside the repository, and revocable by the owner. On the server, the OpenCode password
   lives in `~/.pi/opencode-server-password` on the laptop, never in the repo.
 - **Model keys stay off the workflow.** Hosted model keys belong to the agent host, not to a
   workflow secret. The forge or the host calls the model; the job does not hold the key.
 - **People decide what ships.** Agents work on their own branches and open pull requests. They do
   not push to `main`, approve or merge. Auto-merge stays off.
-- **One `AGENTS.md` per repository.** Folio's is at the root. Non-trivial work starts from an
+- **One `AGENTS.md` per repository.** Velka's is at the root. Non-trivial work starts from an
   OpenSpec change, and the gates in `docs/factory.md` run locally before a push.
 
 ## Limits compared with TanStack Source
 
 GitHub Actions does not have placeholder-swapped secrets, hidden workflows in a vault, or a native
-live CI stream. Folio closes the gap it can: pull request jobs get no secrets, release secrets live
+live CI stream. Velka closes the gap it can: pull request jobs get no secrets, release secrets live
 behind a protected environment, workflows are pinned and checked mechanically, and agents run the
 gates locally before pushing. If the repository moves to another forge, revisit these rules.
 

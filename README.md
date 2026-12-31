@@ -2,6 +2,9 @@
 
 Local-first handwriting notebook and knowledge workspace with open Markdown files.
 
+Previously called Folio. Read the [migration guide](docs/velka-migration.md)
+before switching installations. The `.folio` page format is unchanged.
+
 Long-term direction: [local Markdown vaults, editable ink and optional Quarto](docs/adr/0006-document-architecture.md).
 The [document roadmap](docs/roadmap.md) lists planned capabilities and acceptance tests.
 

@@ -1,10 +1,10 @@
-# folio-cli
+# velka-cli
 
 The debugging and verification tool for the `.folio` page format. It runs
 without a window, so an agent or CI can see a stroke and measure a cadence.
 
 ```bash
-cargo run -p folio-cli -- <command>
+cargo run -p velka-cli -- <command>
 ```
 
 ## Commands
@@ -19,10 +19,10 @@ cargo run -p folio-cli -- <command>
 ## Example
 
 ```console
-$ cargo run -q -p folio-cli -- synth --out page.folio
+$ cargo run -q -p velka-cli -- synth --out page.folio
 wrote page.folio
 
-$ cargo run -q -p folio-cli -- inspect page.folio
+$ cargo run -q -p velka-cli -- inspect page.folio
 page     1280.00 x 900.00
 strokes  2
 points   7
@@ -32,10 +32,10 @@ pressure min 0.20  max 0.80  mean 0.479  distinct 7
 tilt x   0.00 .. 0.00
 tilt y   0.00 .. 0.00
 
-$ cargo run -q -p folio-cli -- render page.folio --out page.svg
+$ cargo run -q -p velka-cli -- render page.folio --out page.svg
 wrote page.svg
 
-$ cargo run -q -p folio-cli -- inspect page.folio --json
+$ cargo run -q -p velka-cli -- inspect page.folio --json
 {
   "page_width": 1280.0,
   "page_height": 900.0,

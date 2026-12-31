@@ -3,6 +3,7 @@
   "productName": "Velka",
   "version": "0.6.2",
   "identifier": "com.laguill.velka",
+  "mainBinaryName": "velka-app",
   "build": {
     "devUrl": "http://localhost:5173",
     "frontendDist": "../dist"

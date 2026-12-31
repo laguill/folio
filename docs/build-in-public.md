@@ -1,6 +1,6 @@
 # Build in public
 
-Folio is built in public: the repo, the decisions, the failures and the numbers.
+Velka is built in public: the repo, the decisions, the failures and the numbers.
 
 ## What we publish
 

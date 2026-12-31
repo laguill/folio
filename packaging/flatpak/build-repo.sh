@@ -1,12 +1,12 @@
 #!/bin/sh
 # Build the Flatpak from a local .deb and export it into a signed OSTree repository.
 #
-#   packaging/flatpak/build-repo.sh --deb Folio_X.Y.Z_amd64.deb --version X.Y.Z \
+#   packaging/flatpak/build-repo.sh --deb Velka_X.Y.Z_amd64.deb --version X.Y.Z \
 #     --repo path/to/repo --gpg-key KEY_ID --gpg-homedir path/to/gnupg \
-#     [--bundle dist/Folio_X.Y.Z_x86_64.flatpak]
+#     [--bundle dist/Velka_X.Y.Z_x86_64.flatpak]
 set -eu
 
-runtime_branch=${FOLIO_FLATPAK_RUNTIME:-51}
+runtime_branch=${VELKA_FLATPAK_RUNTIME:-51}
 deb=""
 version=""
 repo=""
@@ -64,7 +64,7 @@ mkdir -p "$work/deb" "$work/build" "$repo"
   tar -xzf data.tar.gz
 )
 
-flatpak build-init "$work/build" com.laguill.folio org.gnome.Sdk org.gnome.Platform "${runtime_branch}"
+flatpak build-init "$work/build" com.laguill.velka org.gnome.Sdk org.gnome.Platform "${runtime_branch}"
 
 flatpak build \
   --filesystem="$work/deb:ro" \
@@ -73,17 +73,17 @@ flatpak build \
 set -eu
 debdir=$1
 desktop=$2
-install -Dm755 "$debdir/usr/bin/folio-app" /app/bin/folio-app
-install -Dm644 "$debdir/usr/lib/Folio/gstreamer-1.0/libgsttauriasset.so" /app/lib/Folio/gstreamer-1.0/libgsttauriasset.so
-install -Dm644 "$desktop/com.laguill.folio.desktop" /app/share/applications/com.laguill.folio.desktop
+install -Dm755 "$debdir/usr/bin/velka-app" /app/bin/velka-app
+install -Dm644 "$debdir/usr/lib/Velka/gstreamer-1.0/libgsttauriasset.so" /app/lib/Velka/gstreamer-1.0/libgsttauriasset.so
+install -Dm644 "$desktop/com.laguill.velka.desktop" /app/share/applications/com.laguill.velka.desktop
 for size in 32x32 128x128 256x256@2; do
-  install -Dm644 "$debdir/usr/share/icons/hicolor/$size/apps/folio-app.png" \
-    "/app/share/icons/hicolor/$size/apps/com.laguill.folio.png"
+  install -Dm644 "$debdir/usr/share/icons/hicolor/$size/apps/velka-app.png" \
+    "/app/share/icons/hicolor/$size/apps/com.laguill.velka.png"
 done
 ' sh "$work/deb" "$here"
 
 flatpak build-finish "$work/build" \
-  --command=folio-app \
+  --command=velka-app \
   --share=ipc \
   --share=network \
   --socket=wayland \
@@ -98,7 +98,7 @@ mkdir -p "$repo/refs/remotes" "$repo/refs/mirrors" "$repo/tmp"
 flatpak build-export \
   --gpg-sign="$gpg_key" \
   --gpg-homedir="$gpg_homedir" \
-  --subject="Folio $version" \
+  --subject="Velka $version" \
   "$repo" "$work/build" master
 
 flatpak build-update-repo \
@@ -112,6 +112,6 @@ rm -f "$repo/.lock"
 
 if [ -n "$bundle" ]; then
   mkdir -p "$(dirname -- "$bundle")"
-  flatpak build-bundle "$repo" "$bundle" com.laguill.folio master
+  flatpak build-bundle "$repo" "$bundle" com.laguill.velka master
   echo "built $bundle"
 fi

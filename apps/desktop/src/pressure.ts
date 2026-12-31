@@ -1,7 +1,7 @@
 /**
  * Maps raw stylus pressure to the pressure stored on a point.
  *
- * Inspired by allient/velka: contact below an activation threshold is treated as hover and
+ * Inspired by allient/folio: contact below an activation threshold is treated as hover and
  * mapped to zero, the rest is rescaled and passed through a response curve.
  */
 

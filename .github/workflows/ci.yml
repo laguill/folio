@@ -36,9 +36,9 @@ jobs:
       - name: CLI round trip
         shell: bash
         run: |
-          cargo run -q -p folio-cli -- synth --out page.folio
-          cargo run -q -p folio-cli -- inspect page.folio
-          cargo run -q -p folio-cli -- render page.folio --out page.svg
+          cargo run -q -p velka-cli -- synth --out page.folio
+          cargo run -q -p velka-cli -- inspect page.folio
+          cargo run -q -p velka-cli -- render page.folio --out page.svg
           test -s page.svg
           grep -q '<path' page.svg
       - name: Licenses and sources
@@ -91,10 +91,10 @@ jobs:
       - name: Upload binary
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: folio-desktop-${{ matrix.os }}
+          name: velka-desktop-${{ matrix.os }}
           path: |
-            apps/desktop/src-tauri/target/debug/folio-app
-            apps/desktop/src-tauri/target/debug/folio-app.exe
+            apps/desktop/src-tauri/target/debug/velka-app
+            apps/desktop/src-tauri/target/debug/velka-app.exe
           if-no-files-found: error
 
   web:

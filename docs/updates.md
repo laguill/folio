@@ -7,10 +7,10 @@ card. Nothing is installed until the user selects `Install and restart`.
 ## What the user gets
 
 - Windows: the signed NSIS installer is downloaded, verified and installed with a passive progress
-  window. The installer exits Folio to replace it, then Folio starts again.
+  window. The installer exits Velka to replace it, then Velka starts again.
 - Linux: the AppImage updates in place. DEB and RPM installations update through their package
-  manager. Flatpak installations update through the signed Folio Flatpak repository at
-  `https://laguill.github.io/folio/`. Folio requests an update through the Flatpak portal at
+  manager. Flatpak installations update through the signed Velka Flatpak repository at
+  `https://laguill.github.io/velka/`. Velka requests an update through the Flatpak portal at
   launch and monitors new deployments while open. The system can ask for consent. Updates
   become active on next launch, preserving open notes. The Updates action retries through
   the same portal. If permissions change, use the desktop software manager.
@@ -52,7 +52,7 @@ Add these repository secrets under **Settings > Secrets and variables > Actions*
 
 The public Flatpak key is committed at `packaging/flatpak/folio-repo.gpg`; the `.flatpakrepo` file
 contains the same key so clients verify every commit. The Flatpak build happens in the Linux release
-job after the `.deb`, uploads `Folio_<version>_x86_64.flatpak` to the draft release, and the publish
+job after the `.deb`, uploads `Velka_<version>_x86_64.flatpak` to the draft release, and the publish
 job pushes the signed OSTree repository to the `gh-pages` branch, served by GitHub Pages. Back up the
 Flatpak private key offline like the Tauri key; if it is lost, generate a replacement and publish a
 new `.flatpakrepo` and public key.
@@ -60,9 +60,9 @@ new `.flatpakrepo` and public key.
 With GitHub CLI and a token that has the `secrets` permission:
 
 ```bash
-gh secret set TAURI_SIGNING_PRIVATE_KEY --repo laguill/folio \
+gh secret set TAURI_SIGNING_PRIVATE_KEY --repo laguill/velka \
   < ~/.config/folio/folio-updater.key
-gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo laguill/folio \
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo laguill/velka \
   < ~/.config/folio/updater-password.txt
 ```
 
@@ -72,7 +72,7 @@ the GitHub web UI.
 ## Publishing a version
 
 1. Choose the new version and run the version script. It updates `tauri.conf.json`,
-   `package.json`, `Cargo.toml` and the `folio-app` entry in `Cargo.lock`, refuses if the four
+   `package.json`, `Cargo.toml` and the `velka-app` entry in `Cargo.lock`, refuses if the four
    files disagree, and prints the matching tag:
 
    ```bash
@@ -94,9 +94,9 @@ the GitHub web UI.
 4. The publish job pushes the repository and marks the release as the latest stable release. The
    app reads:
 
-   `https://github.com/laguill/folio/releases/latest/download/latest.json`
+   `https://github.com/laguill/velka/releases/latest/download/latest.json`
 
-   and Flatpak clients read `https://laguill.github.io/folio/repo/`.
+   and Flatpak clients read `https://laguill.github.io/velka/repo/`.
 
 The workflow keeps the release as a draft while both platform jobs upload. A draft is not visible to
 the updater, and a published release is not used until both uploads finish. Flatpak users
@@ -106,8 +106,8 @@ receive updates through the portal or their desktop software manager.
 
 - Before a release: `grep` the updater config and run the Rust and frontend gates.
 - After a release: open the release and confirm it contains `latest.json`, the Windows NSIS
-  installer and its `.sig`, the AppImage and its `.sig`, and `Folio_<version>_x86_64.flatpak`.
-  Confirm `https://laguill.github.io/folio/repo/summary` is reachable and signed.
+  installer and its `.sig`, the AppImage and its `.sig`, and `Velka_<version>_x86_64.flatpak`.
+  Confirm `https://laguill.github.io/velka/repo/summary` is reachable and signed.
 - Download `latest.json` and verify that `version` matches the tag and that `platforms` contains
   `windows-x86_64` and `linux-x86_64`.
 - On an installed previous version, use `Updates` and confirm the new version appears. Do not test

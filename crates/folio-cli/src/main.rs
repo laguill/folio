@@ -1,4 +1,4 @@
-//! `folio-cli`: inspect, render and validate `.folio` pages without a window.
+//! `velka-cli`: inspect, render and validate `.folio` pages without a window.
 //!
 //! The CLI is the debugging and verification tool for the page format. It does
 //! not paint ink: `folio-core` owns the model and the SVG, this binary owns the
@@ -15,17 +15,17 @@ use folio_core::{Page, Point, Stroke, render_svg, stats};
 
 const USAGE: &str = "\
 usage:
-  folio-cli inspect <page.folio> [--json]
-  folio-cli render <page.folio> --out <page.svg>
-  folio-cli validate <page.folio>
-  folio-cli synth --out <page.folio>";
+  velka-cli inspect <page.folio> [--json]
+  velka-cli render <page.folio> --out <page.svg>
+  velka-cli validate <page.folio>
+  velka-cli synth --out <page.folio>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("folio-cli: {error}");
+            eprintln!("velka-cli: {error}");
             ExitCode::FAILURE
         }
     }

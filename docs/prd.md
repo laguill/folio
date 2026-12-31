@@ -1,4 +1,4 @@
-# Folio PRD, v1
+# Velka PRD, v1
 
 Status: draft, decided 2026-12-13. Supersedes nothing. The constitution still wins on every rule.
 
@@ -29,7 +29,7 @@ In scope:
 
 - a single page with pressure and tilt reaching the canvas;
 - saving and reopening without loss, on Linux and Windows;
-- a documented file format that stays readable without Folio.
+- a documented file format that stays readable without Velka.
 
 ## Success criteria
 
@@ -40,7 +40,7 @@ In scope:
 2. **Regularity.** No more than 1% dropped frames during continuous writing.
 3. **Fidelity.** Pressure and tilt visibly change the stroke, on both operating systems.
 4. **Persistence.** A saved page reopens identically; an unreadable file is never overwritten.
-5. **No lock-in.** The page file can be read and exported without running Folio.
+5. **No lock-in.** The page file can be read and exported without running Velka.
 
 ## Non-goals for v1
 

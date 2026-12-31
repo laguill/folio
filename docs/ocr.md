@@ -1,6 +1,6 @@
 # OCR evaluation protocol
 
-This protocol measures whether a local handwriting OCR model turns Folio pages into Markdown well
+This protocol measures whether a local handwriting OCR model turns Velka pages into Markdown well
 enough to integrate. It follows phase P4 of the roadmap: corpus and protocol first, then a local and
 remote spike, then ADR 0005, then only after the ADR any application code.
 
