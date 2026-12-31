@@ -67,6 +67,11 @@ jobs:
           uploadUpdaterSignatures: true
           updaterJsonPreferNsis: true
           releaseBody: |
+            If you upgrade from Folio 0.6.2 or earlier, note that Velka uses a new app identifier
+            and Flatpak ID. The `.folio` format is unchanged, but existing installations must
+            transfer their library as described in the [migration guide](https://github.com/laguill/velka/blob/main/docs/velka-migration.md)
+            before removing the old app.
+
             Velka checks for updates at launch. Once this release is installed, the next version can
             be downloaded and installed from the app.
 
